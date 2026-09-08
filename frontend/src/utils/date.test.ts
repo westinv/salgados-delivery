@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatLocalDate, formatShortDatePtBR, formatLongDatePtBR, dayBadgeLabel, agendaGroupLabel, addDaysLocal, todayLocal } from "./date";
+import { formatLocalDate, formatShortDatePtBR, formatLongDatePtBR, dayBadgeLabel, agendaGroupLabel, addDaysLocal, todayLocal, parseServerDate, formatRelativeDateTimePtBR } from "./date";
 
 describe("formatLocalDate", () => {
   it("formats using local calendar fields, not UTC", () => {
@@ -46,5 +46,60 @@ describe("dayBadgeLabel / agendaGroupLabel", () => {
     const capitalized = expectedWeekday.charAt(0).toUpperCase() + expectedWeekday.slice(1);
     expect(dayBadgeLabel(future)).toBe(formatShortDatePtBR(future));
     expect(agendaGroupLabel(future)).toBe(`${capitalized}, ${formatShortDatePtBR(future)}`);
+  });
+});
+
+describe("parseServerDate", () => {
+  it("reads the bare SQLite timestamp as UTC, not local time", () => {
+    expect(parseServerDate("2026-08-05 00:22:59")?.toISOString()).toBe(
+      "2026-08-05T00:22:59.000Z",
+    );
+  });
+
+  it("keeps ISO strings with an explicit zone intact", () => {
+    expect(parseServerDate("2026-08-05T00:22:59.000Z")?.toISOString()).toBe(
+      "2026-08-05T00:22:59.000Z",
+    );
+    expect(parseServerDate("2026-08-04T21:22:59-03:00")?.toISOString()).toBe(
+      "2026-08-05T00:22:59.000Z",
+    );
+  });
+
+  it("returns null for empty or invalid values", () => {
+    expect(parseServerDate("")).toBeNull();
+    expect(parseServerDate("nao e uma data")).toBeNull();
+  });
+});
+
+describe("formatRelativeDateTimePtBR", () => {
+  const at = (iso: string) => new Date(iso);
+
+  it("shows the local time of a UTC timestamp", () => {
+    // 2026-08-05T00:22:59Z -> 04/08 21:22 em Brasília (UTC-3)
+    const d = parseServerDate("2026-08-05 00:22:59")!;
+    const expected = `${String(d.getDate()).padStart(2, "0")}/08 ${String(
+      d.getHours(),
+    ).padStart(2, "0")}:22`;
+    expect(formatRelativeDateTimePtBR("2026-08-05 00:22:59", at("2026-09-08T12:00:00Z"))).toBe(
+      expected,
+    );
+  });
+
+  it("labels today and yesterday", () => {
+    const now = new Date(2026, 8, 8, 15, 0);
+    const hoje = new Date(2026, 8, 8, 9, 5).toISOString();
+    const ontem = new Date(2026, 8, 7, 23, 40).toISOString();
+    expect(formatRelativeDateTimePtBR(hoje, now)).toBe("Hoje 09:05");
+    expect(formatRelativeDateTimePtBR(ontem, now)).toBe("Ontem 23:40");
+  });
+
+  it("includes the year when the entry is from another year", () => {
+    const now = new Date(2026, 8, 8, 15, 0);
+    const antigo = new Date(2025, 11, 31, 10, 30).toISOString();
+    expect(formatRelativeDateTimePtBR(antigo, now)).toBe("31/12/2025 10:30");
+  });
+
+  it("falls back to a dash for an unparseable value", () => {
+    expect(formatRelativeDateTimePtBR("")).toBe("—");
   });
 });

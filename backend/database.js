@@ -224,7 +224,27 @@ async function initDatabase() {
     console.log("Usuário padrão criado (senha: simone123)");
   }
 
+  // Migração: normaliza timestamps antigos ("YYYY-MM-DD HH:MM:SS" em UTC) para
+  // ISO-8601 com "Z", mantendo o formato consistente e ordenável.
+  await db.execute(`
+    UPDATE estoque_log
+       SET created_at = replace(created_at, ' ', 'T') || 'Z'
+     WHERE created_at LIKE '____-__-__ __:__:__'
+  `);
+  await db.execute(`
+    UPDATE estoque
+       SET updated_at = replace(updated_at, ' ', 'T') || 'Z'
+     WHERE updated_at LIKE '____-__-__ __:__:__'
+  `);
+
   console.log("Tabelas inicializadas");
+}
+
+// Timestamp em UTC no formato ISO-8601 (com "Z"), para que o front saiba o fuso.
+// CURRENT_TIMESTAMP do SQLite grava "YYYY-MM-DD HH:MM:SS" sem fuso e o
+// new Date() do navegador interpreta isso como horário local.
+function nowIso() {
+  return new Date().toISOString();
 }
 
 // Funções auxiliares para entregas
@@ -562,8 +582,8 @@ const estoque = {
 
   adicionar: async (item) => {
     const result = await db.execute({
-      sql: "INSERT INTO estoque (nome, quantidade, preco_unitario) VALUES (?, ?, ?)",
-      args: [item.nome, item.quantidade || 0, item.preco_unitario || 0],
+      sql: "INSERT INTO estoque (nome, quantidade, preco_unitario, updated_at) VALUES (?, ?, ?, ?)",
+      args: [item.nome, item.quantidade || 0, item.preco_unitario || 0, nowIso()],
     });
     return { id: Number(result.lastInsertRowid), ...item };
   },
@@ -571,24 +591,24 @@ const estoque = {
   atualizar: async (id, dados) => {
     return await db.execute({
       sql: `UPDATE estoque SET nome = ?, quantidade = ?, preco_unitario = ?,
-            updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-      args: [dados.nome, dados.quantidade, dados.preco_unitario, id],
+            updated_at = ? WHERE id = ?`,
+      args: [dados.nome, dados.quantidade, dados.preco_unitario, nowIso(), id],
     });
   },
 
   adicionarQuantidade: async (id, quantidade) => {
     return await db.execute({
       sql: `UPDATE estoque SET quantidade = quantidade + ?,
-            updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-      args: [quantidade, id],
+            updated_at = ? WHERE id = ?`,
+      args: [quantidade, nowIso(), id],
     });
   },
 
   removerQuantidade: async (id, quantidade) => {
     return await db.execute({
       sql: `UPDATE estoque SET quantidade = quantidade - ?,
-            updated_at = CURRENT_TIMESTAMP WHERE id = ? AND quantidade >= ?`,
-      args: [quantidade, id, quantidade],
+            updated_at = ? WHERE id = ? AND quantidade >= ?`,
+      args: [quantidade, nowIso(), id, quantidade],
     });
   },
 
@@ -604,7 +624,7 @@ const estoque = {
 const estoqueLog = {
   listar: async (limite = 50) => {
     const result = await db.execute({
-      sql: "SELECT * FROM estoque_log ORDER BY created_at DESC LIMIT ?",
+      sql: "SELECT * FROM estoque_log ORDER BY id DESC LIMIT ?",
       args: [limite],
     });
     return result.rows;
@@ -612,16 +632,17 @@ const estoqueLog = {
 
   listarPorProduto: async (estoqueId, limite = 20) => {
     const result = await db.execute({
-      sql: "SELECT * FROM estoque_log WHERE estoque_id = ? ORDER BY created_at DESC LIMIT ?",
+      sql: "SELECT * FROM estoque_log WHERE estoque_id = ? ORDER BY id DESC LIMIT ?",
       args: [estoqueId, limite],
     });
     return result.rows;
   },
 
   registrar: async (log) => {
+    const createdAt = nowIso();
     const result = await db.execute({
-      sql: `INSERT INTO estoque_log (estoque_id, nome_produto, tipo, quantidade, quantidade_anterior, quantidade_depois)
-            VALUES (?, ?, ?, ?, ?, ?)`,
+      sql: `INSERT INTO estoque_log (estoque_id, nome_produto, tipo, quantidade, quantidade_anterior, quantidade_depois, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)`,
       args: [
         log.estoque_id,
         log.nome_produto,
@@ -629,9 +650,10 @@ const estoqueLog = {
         log.quantidade,
         log.quantidade_anterior ?? null,
         log.quantidade_depois ?? null,
+        createdAt,
       ],
     });
-    return { id: Number(result.lastInsertRowid), ...log };
+    return { id: Number(result.lastInsertRowid), created_at: createdAt, ...log };
   },
 };
 
@@ -700,9 +722,11 @@ const sessoes = {
   verificar: async (token) => {
     if (!token) return false;
 
+    // expires_at é gravado com toISOString(); datetime('now') usa espaço em vez
+    // de "T", e a comparação de texto entre os dois formatos dava falso positivo.
     const result = await db.execute({
-      sql: "SELECT * FROM sessoes WHERE token = ? AND expires_at > datetime('now')",
-      args: [token],
+      sql: "SELECT * FROM sessoes WHERE token = ? AND expires_at > ?",
+      args: [token, nowIso()],
     });
 
     return result.rows.length > 0;
@@ -716,9 +740,10 @@ const sessoes = {
   },
 
   limparExpiradas: async () => {
-    return await db.execute(
-      "DELETE FROM sessoes WHERE expires_at <= datetime('now')",
-    );
+    return await db.execute({
+      sql: "DELETE FROM sessoes WHERE expires_at <= ?",
+      args: [nowIso()],
+    });
   },
 };
 

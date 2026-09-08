@@ -81,3 +81,36 @@ export function combineDateTime(data: string, horario: string): Date {
   const [h, min] = horario.split(":").map(Number);
   return new Date(y, m - 1, d, h, min);
 }
+
+// O SQLite grava CURRENT_TIMESTAMP como "YYYY-MM-DD HH:MM:SS" em UTC, sem
+// indicar o fuso. new Date() nesse formato interpreta como horário local, o que
+// adiantava os horários do histórico em 3h aqui no Brasil. Tratamos o formato
+// "cru" explicitamente como UTC; strings ISO com Z/offset seguem o caminho normal.
+const SQLITE_TIMESTAMP = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}(?:\.\d+)?)$/;
+
+export function parseServerDate(value: string): Date | null {
+  if (!value) return null;
+  const match = SQLITE_TIMESTAMP.exec(value.trim());
+  const d = match ? new Date(`${match[1]}T${match[2]}Z`) : new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function hhmm(d: Date): string {
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+export function formatRelativeDateTimePtBR(
+  value: string,
+  now: Date = new Date(),
+): string {
+  const d = parseServerDate(value);
+  if (!d) return "—";
+
+  const hoje = formatLocalDate(now);
+  const dia = formatLocalDate(d);
+  if (dia === hoje) return `Hoje ${hhmm(d)}`;
+  if (dia === addDaysLocal(now, -1)) return `Ontem ${hhmm(d)}`;
+
+  const withYear = d.getFullYear() !== now.getFullYear();
+  return `${formatShortDatePtBR(dia, withYear)} ${hhmm(d)}`;
+}
