@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useData } from "../context/DataContext";
 import { useLocalStorageNumber } from "../hooks/useLocalStorageNumber";
 import { StatusPill } from "../components/StatusPill";
@@ -8,24 +8,10 @@ import { PrimaryButton } from "../components/PrimaryButton";
 import { FlashModal } from "../components/FlashModal";
 import * as api from "../api/client";
 import { ApiError } from "../api/client";
-import type { EstoqueItem, EstoqueLogEntry } from "../types";
+import { formatRelativeDateTimePtBR } from "../utils/date";
+import type { EstoqueItem } from "../types";
 
 const QUANTITY_CHIPS = [25, 50, 100, 200];
-
-function formatLogWhen(iso: string): string {
-  const d = new Date(iso);
-  const now = new Date();
-  const sameDay = d.toDateString() === now.toDateString();
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  const isYesterday = d.toDateString() === yesterday.toDateString();
-  const hhmm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  if (sameDay) return `Hoje ${hhmm}`;
-  if (isYesterday) return `Ontem ${hhmm}`;
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  return `${dd}/${mm} ${hhmm}`;
-}
 
 interface MoveState {
   item: EstoqueItem;
@@ -40,18 +26,13 @@ interface NewItemDraft {
 }
 
 export function Estoque() {
-  const { estoqueItems, reloadEstoque } = useData();
+  const { estoqueItems, estoqueLog: log, reloadEstoque } = useData();
   const [threshold] = useLocalStorageNumber("limiteEstoque", 10);
   const [move, setMove] = useState<MoveState | null>(null);
-  const [log, setLog] = useState<EstoqueLogEntry[]>([]);
   const [novoItem, setNovoItem] = useState<NewItemDraft | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [movingStock, setMovingStock] = useState(false);
   const [creatingItem, setCreatingItem] = useState(false);
-
-  useEffect(() => {
-    api.estoqueLog().then(setLog).catch(() => {});
-  }, []);
 
   const total = estoqueItems.reduce((sum, i) => sum + i.quantidade, 0);
   const maxQty = Math.max(1, ...estoqueItems.map((i) => i.quantidade));
@@ -67,7 +48,6 @@ export function Estoque() {
       }
       setMove(null);
       await reloadEstoque();
-      api.estoqueLog().then(setLog).catch(() => {});
     } catch {
       alert("Erro ao atualizar estoque");
     } finally {
@@ -86,7 +66,6 @@ export function Estoque() {
       });
       setNovoItem(null);
       await reloadEstoque();
-      api.estoqueLog().then(setLog).catch(() => {});
     } catch (err) {
       setFlash(err instanceof ApiError ? err.message : "Erro ao cadastrar item");
     } finally {
@@ -165,7 +144,7 @@ export function Estoque() {
                   {entry.quantidade} {entry.nome_produto}
                 </div>
                 <div className="text-[13px] text-faint">
-                  {formatLogWhen(entry.created_at)}
+                  {formatRelativeDateTimePtBR(entry.created_at)}
                 </div>
               </div>
             );

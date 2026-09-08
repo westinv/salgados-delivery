@@ -18,7 +18,7 @@ export function AppShell() {
   const [tab, setTab] = useState<Tab>("entregas");
   const [menuOpen, setMenuOpen] = useState(false);
   const [doneMessage, setDoneMessage] = useState("");
-  const { entregas } = useData();
+  const { entregas, refreshing, refreshAll } = useData();
 
   const agendadasCount = entregas.filter((e) => e.status === "agendada").length;
   const hint = screen === "wizard" ? "Novo pedido" : `${agendadasCount} entregas`;
@@ -52,6 +52,8 @@ export function AppShell() {
         showMenuButton={screen === "home"}
         onMenuOpen={() => setMenuOpen(true)}
         hint={hint}
+        onRefresh={() => void refreshAll()}
+        refreshing={refreshing}
       />
 
       {screen === "home" && renderTab()}
