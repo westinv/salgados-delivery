@@ -68,7 +68,14 @@ export type Embalagem = "nenhuma" | "tupperware" | "isopor";
 export interface RelatorioResponse {
   totalEntregas: number;
   totalVendas: number;
-  porDia: { data: string; dataOriginal: string; quantidade: number }[];
+  totalSalgados: number;
+  intervalo: { inicio: string; fim: string };
+  porDia: {
+    data: string;
+    dataOriginal: string;
+    quantidade: number;
+    salgados: number;
+  }[];
   maisVendidos: { nome: string; quantidade: number }[];
   estoqueBaixo: { nome: string; quantidade: number }[];
 }

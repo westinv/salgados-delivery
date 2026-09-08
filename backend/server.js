@@ -31,6 +31,15 @@ const estoqueRoutes = require("./routes/estoque");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Fuso do negócio. Em produção o servidor roda em UTC, então datas calculadas
+// com new Date() local ficariam um dia à frente depois das 21h.
+const FUSO_NEGOCIO = "America/Sao_Paulo";
+
+// Data no formato YYYY-MM-DD no fuso do negócio ("en-CA" já entrega nesse formato).
+function dataLocalNegocio(quando = new Date()) {
+  return quando.toLocaleDateString("en-CA", { timeZone: FUSO_NEGOCIO });
+}
+
 // Middlewares
 app.use(
   cors({
@@ -143,17 +152,22 @@ app.get("/api/relatorios", async (req, res) => {
   try {
     const { periodo, mes, ano } = req.query; // hoje, semana, mes, mes-especifico
 
-    const hoje = new Date();
+    // As entregas são gravadas com a data local de quem cadastrou, então o
+    // período tem que ser calculado no fuso do negócio — não no do servidor
+    // (em produção ele roda em UTC, e depois das 21h "hoje" virava amanhã).
+    const hojeStr = dataLocalNegocio();
+    const [anoHoje, mesHoje] = hojeStr.split("-").map(Number);
     let dataInicio;
     let dataFim;
 
     if (periodo === "hoje") {
-      dataInicio = hoje.toISOString().split("T")[0];
+      dataInicio = hojeStr;
       dataFim = dataInicio;
     } else if (periodo === "semana") {
-      const semanaAtras = new Date(hoje.getTime() - 7 * 24 * 60 * 60 * 1000);
-      dataInicio = semanaAtras.toISOString().split("T")[0];
-      dataFim = hoje.toISOString().split("T")[0];
+      const semanaAtras = new Date(`${hojeStr}T12:00:00`);
+      semanaAtras.setDate(semanaAtras.getDate() - 6);
+      dataInicio = dataLocalNegocio(semanaAtras);
+      dataFim = hojeStr;
     } else if (periodo === "mes-especifico" && mes && ano) {
       // Mês específico selecionado pelo usuário
       const mesNum = parseInt(mes);
@@ -164,11 +178,9 @@ app.get("/api/relatorios", async (req, res) => {
       dataFim = `${anoNum}-${String(mesNum).padStart(2, "0")}-${String(ultimoDia).padStart(2, "0")}`;
     } else {
       // mes atual (primeiro ao último dia do mês corrente)
-      const mesAtual = hoje.getMonth() + 1;
-      const anoAtual = hoje.getFullYear();
-      dataInicio = `${anoAtual}-${String(mesAtual).padStart(2, "0")}-01`;
-      const ultimoDia = new Date(anoAtual, mesAtual, 0).getDate();
-      dataFim = `${anoAtual}-${String(mesAtual).padStart(2, "0")}-${String(ultimoDia).padStart(2, "0")}`;
+      dataInicio = `${anoHoje}-${String(mesHoje).padStart(2, "0")}-01`;
+      const ultimoDia = new Date(anoHoje, mesHoje, 0).getDate();
+      dataFim = `${anoHoje}-${String(mesHoje).padStart(2, "0")}-${String(ultimoDia).padStart(2, "0")}`;
     }
 
     // Busca entregas concluídas no período
@@ -181,13 +193,14 @@ app.get("/api/relatorios", async (req, res) => {
     // Conta entregas por dia
     const porDia = {};
     entregasPeriodo.forEach((e) => {
-      if (!porDia[e.data]) porDia[e.data] = 0;
-      porDia[e.data]++;
+      if (!porDia[e.data]) porDia[e.data] = { quantidade: 0, salgados: 0 };
+      porDia[e.data].quantidade++;
     });
 
     // Busca itens de cada entrega e calcula totais
     const salgadosCount = {};
     let totalVendas = 0;
+    let totalSalgados = 0;
 
     for (const entrega of entregasPeriodo) {
       const itens = await itensPedido.listarPorEntrega(entrega.id);
@@ -197,6 +210,11 @@ app.get("/api/relatorios", async (req, res) => {
         const nome = item.nome.toLowerCase();
         if (!salgadosCount[nome]) salgadosCount[nome] = 0;
         salgadosCount[nome] += item.quantidade;
+
+        // Soma os salgados do dia aqui mesmo: antes o front fazia uma
+        // requisição por dia do período só para chegar nesse número.
+        porDia[entrega.data].salgados += item.quantidade;
+        totalSalgados += item.quantidade;
 
         // Calcula valor total
         totalVendas += item.quantidade * (item.preco_unitario || 0);
@@ -212,10 +230,11 @@ app.get("/api/relatorios", async (req, res) => {
     // Converte porDia para array ordenado por data
     const porDiaArray = Object.entries(porDia)
       .sort((a, b) => b[0].localeCompare(a[0]))
-      .map(([data, quantidade]) => ({
+      .map(([data, totais]) => ({
         data: new Date(data + "T12:00:00").toLocaleDateString("pt-BR"),
         dataOriginal: data, // formato YYYY-MM-DD para buscar
-        quantidade,
+        quantidade: totais.quantidade,
+        salgados: totais.salgados,
       }));
 
     // Busca estoque baixo
@@ -227,6 +246,8 @@ app.get("/api/relatorios", async (req, res) => {
     res.json({
       totalEntregas: entregasPeriodo.length,
       totalVendas,
+      totalSalgados,
+      intervalo: { inicio: dataInicio, fim: dataFim },
       porDia: porDiaArray,
       maisVendidos,
       estoqueBaixo,

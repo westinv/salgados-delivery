@@ -104,10 +104,6 @@ export function buscarEntrega(id: number) {
   return request<Entrega>(`/api/entregas/${id}`);
 }
 
-export function entregasPorData(data: string) {
-  return request<Entrega[]>(`/api/entregas/por-data/${data}`);
-}
-
 export function criarEntrega(payload: EntregaPayload) {
   return request<{ success: true; entrega: Entrega; alexa: unknown }>(
     "/api/entregas",
