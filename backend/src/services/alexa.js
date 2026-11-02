@@ -29,9 +29,20 @@ async function postarAnuncio(token, device, text) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ token, device, text }),
   });
-  if (!res.ok) {
-    const corpo = await res.json().catch(() => null);
-    throw new Error(corpo?.message || `Voice Monkey respondeu ${res.status}`);
+  // A Voice Monkey pode responder 200 com {"success": false, ...} no corpo,
+  // então o status HTTP sozinho não garante que a Alexa vai falar.
+  const resposta = await res.text();
+  console.log(`Voice Monkey (${device}): HTTP ${res.status} ${resposta.slice(0, 300)}`);
+
+  let corpo = null;
+  try {
+    corpo = JSON.parse(resposta);
+  } catch {}
+
+  if (!res.ok || corpo?.success === false) {
+    throw new Error(
+      corpo?.message || corpo?.error || `Voice Monkey respondeu ${res.status}`,
+    );
   }
 }
 

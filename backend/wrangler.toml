@@ -31,12 +31,10 @@ run_worker_first = ["/api/*", "/auth/*", "/health", "/privacy", "/__scheduled"]
 # A cada minuto: avisos da Alexa e auto-conclusão.
 # De hora em hora: gera os lembretes a partir dos lembretes mensais.
 #
-# DESLIGADO enquanto o Render estiver no ar: os dois usam o mesmo banco, e com
-# os dois crons ativos a Alexa falaria cada aviso duas vezes. Na virada (Render
-# suspenso), troque pela linha comentada e rode o deploy de novo.
+# Se o Render (ou outro servidor) voltar a rodar com o mesmo banco, desligue
+# com crons = [] antes: com os dois ativos a Alexa falaria cada aviso duas vezes.
 [triggers]
-crons = []
-# crons = ["* * * * *", "0 * * * *"]
+crons = ["* * * * *", "0 * * * *"]
 
 [observability]
 enabled = true

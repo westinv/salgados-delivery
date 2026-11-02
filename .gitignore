@@ -35,3 +35,4 @@ backend/*.db-*
 # Secrets locais do wrangler dev
 .dev.vars
 .wrangler/
+.turso-producao.env
