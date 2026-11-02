@@ -31,3 +31,7 @@ Thumbs.db
 tmp/
 temp/
 backend/*.db-*
+
+# Secrets locais do wrangler dev
+.dev.vars
+.wrangler/

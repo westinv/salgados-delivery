@@ -4,12 +4,45 @@ const request = require('supertest');
 const express = require('express');
 const { initDatabase, db, estoque, entregas, itensPedido, backfillClienteFromDescricao } = require('../database');
 const { router: entregasRoutes } = require('../routes/entregas');
+const honoApp = require('../src/app');
 
-const app = express();
-app.use(express.json());
-app.use('/api/entregas', entregasRoutes);
+// Os mesmos cenários rodam contra o servidor Express (Render) e contra a versão
+// Hono (Cloudflare Workers) enquanto as duas convivem.
+function clienteExpress() {
+  const app = express();
+  app.use(express.json());
+  app.use('/api/entregas', entregasRoutes);
+  return {
+    get: (path) => request(app).get(path),
+    post: (path, body) => request(app).post(path).send(body),
+    put: (path, body) => request(app).put(path).send(body),
+    delete: (path) => request(app).delete(path),
+  };
+}
 
-describe('Entregas API - Lógica de Estoque', () => {
+function clienteHono() {
+  const chamar = async (method, path, body) => {
+    const res = await honoApp.request(path, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { statusCode: res.status, body: await res.json() };
+  };
+  return {
+    get: (path) => chamar('GET', path),
+    post: (path, body) => chamar('POST', path, body),
+    put: (path, body) => chamar('PUT', path, body),
+    delete: (path) => chamar('DELETE', path),
+  };
+}
+
+describe.each([
+  ['Express', clienteExpress],
+  ['Hono (Workers)', clienteHono],
+])('Entregas API - Lógica de Estoque [%s]', (_nome, criarCliente) => {
+  const api = criarCliente();
+
   let coxinhaId;
   let pastelId;
 
@@ -48,9 +81,7 @@ describe('Entregas API - Lógica de Estoque', () => {
       ]
     };
 
-    const res = await request(app)
-      .post('/api/entregas')
-      .send(novaEntrega);
+    const res = await api.post('/api/entregas', novaEntrega);
 
     expect(res.statusCode).toBe(201);
     expect(res.body.success).toBe(true);
@@ -74,9 +105,7 @@ describe('Entregas API - Lógica de Estoque', () => {
       ]
     };
 
-    const res = await request(app)
-      .post('/api/entregas')
-      .send(novaEntrega);
+    const res = await api.post('/api/entregas', novaEntrega);
 
     expect(res.statusCode).toBe(400);
     expect(res.body.error).toContain('Estoque insuficiente');
@@ -98,7 +127,7 @@ describe('Entregas API - Lógica de Estoque', () => {
       ]
     };
 
-    const resPost = await request(app).post('/api/entregas').send(novaEntrega);
+    const resPost = await api.post('/api/entregas', novaEntrega);
     const entregaId = resPost.body.entrega.id;
 
     // Confirma que debitou
@@ -116,7 +145,7 @@ describe('Entregas API - Lógica de Estoque', () => {
       ]
     };
 
-    const resPut = await request(app).put(`/api/entregas/${entregaId}`).send(entregaEditada);
+    const resPut = await api.put(`/api/entregas/${entregaId}`, entregaEditada);
     
     expect(resPut.statusCode).toBe(200);
     
@@ -140,7 +169,7 @@ describe('Entregas API - Lógica de Estoque', () => {
       ]
     };
 
-    const resPost = await request(app).post('/api/entregas').send(novaEntrega);
+    const resPost = await api.post('/api/entregas', novaEntrega);
     const entregaId = resPost.body.entrega.id;
 
     // 2. Tenta editar pedindo uma quantidade impossível (100 coxinhas)
@@ -153,7 +182,7 @@ describe('Entregas API - Lógica de Estoque', () => {
       ]
     };
 
-    const resPut = await request(app).put(`/api/entregas/${entregaId}`).send(entregaEditada);
+    const resPut = await api.put(`/api/entregas/${entregaId}`, entregaEditada);
     
     expect(resPut.statusCode).toBe(400);
     expect(resPut.body.error).toContain('Estoque insuficiente');
@@ -175,14 +204,14 @@ describe('Entregas API - Lógica de Estoque', () => {
       ]
     };
 
-    const resPost = await request(app).post('/api/entregas').send(novaEntrega);
+    const resPost = await api.post('/api/entregas', novaEntrega);
     const entregaId = resPost.body.entrega.id;
 
     let coxinha = await estoque.buscarPorId(coxinhaId);
     expect(coxinha.quantidade).toBe(30);
 
     // 2. Exclui a entrega
-    const resDelete = await request(app).delete(`/api/entregas/${entregaId}`);
+    const resDelete = await api.delete(`/api/entregas/${entregaId}`);
     expect(resDelete.statusCode).toBe(200);
 
     // Valida se o estoque voltou a ser 50
@@ -201,15 +230,15 @@ describe('Entregas API - Lógica de Estoque', () => {
       ]
     };
 
-    const resPost = await request(app).post('/api/entregas').send(novaEntrega);
+    const resPost = await api.post('/api/entregas', novaEntrega);
     const entregaId = resPost.body.entrega.id;
 
     let coxinha = await estoque.buscarPorId(coxinhaId);
     expect(coxinha.quantidade).toBe(30);
 
-    await request(app).post(`/api/entregas/${entregaId}/concluir`);
+    await api.post(`/api/entregas/${entregaId}/concluir`);
 
-    const resDelete = await request(app).delete(`/api/entregas/${entregaId}`);
+    const resDelete = await api.delete(`/api/entregas/${entregaId}`);
     expect(resDelete.statusCode).toBe(200);
 
     coxinha = await estoque.buscarPorId(coxinhaId);
@@ -227,13 +256,13 @@ describe('Entregas API - Lógica de Estoque', () => {
       ]
     };
 
-    const resPost = await request(app).post('/api/entregas').send(novaEntrega);
+    const resPost = await api.post('/api/entregas', novaEntrega);
     const entregaId = resPost.body.entrega.id;
 
     let coxinha = await estoque.buscarPorId(coxinhaId);
     expect(coxinha.quantidade).toBe(30);
 
-    await request(app).post(`/api/entregas/${entregaId}/concluir`);
+    await api.post(`/api/entregas/${entregaId}/concluir`);
 
     const entregaEditada = {
       data: '2050-01-01',
@@ -243,7 +272,7 @@ describe('Entregas API - Lógica de Estoque', () => {
         { estoque_id: coxinhaId, quantidade: 40 }
       ]
     };
-    const resPut = await request(app).put(`/api/entregas/${entregaId}`).send(entregaEditada);
+    const resPut = await api.put(`/api/entregas/${entregaId}`, entregaEditada);
     expect(resPut.statusCode).toBe(200);
 
     coxinha = await estoque.buscarPorId(coxinhaId);
@@ -260,11 +289,11 @@ describe('Entregas API - Lógica de Estoque', () => {
       itens: [{ estoque_id: coxinhaId, quantidade: 10 }],
     };
 
-    const resPost = await request(app).post('/api/entregas').send(novaEntrega);
+    const resPost = await api.post('/api/entregas', novaEntrega);
     expect(resPost.statusCode).toBe(201);
     const entregaId = resPost.body.entrega.id;
 
-    const resGet = await request(app).get(`/api/entregas/${entregaId}`);
+    const resGet = await api.get(`/api/entregas/${entregaId}`);
     expect(resGet.body.cliente).toBe('Julia Melo');
 
     const entregaEditada = {
@@ -274,7 +303,7 @@ describe('Entregas API - Lógica de Estoque', () => {
       cliente: 'Julia Melo Silva',
       itens: [{ estoque_id: coxinhaId, quantidade: 10 }],
     };
-    const resPut = await request(app).put(`/api/entregas/${entregaId}`).send(entregaEditada);
+    const resPut = await api.put(`/api/entregas/${entregaId}`, entregaEditada);
     expect(resPut.statusCode).toBe(200);
     expect(resPut.body.entrega.cliente).toBe('Julia Melo Silva');
   });
@@ -304,7 +333,7 @@ describe('Entregas API - Lógica de Estoque', () => {
       antecedencia_minutos: 30,
       itens: [{ estoque_id: coxinhaId, quantidade: 5 }],
     };
-    const resPost = await request(app).post('/api/entregas').send(novaEntrega);
+    const resPost = await api.post('/api/entregas', novaEntrega);
     const entregaId = resPost.body.entrega.id;
 
     await db.execute({
@@ -314,7 +343,7 @@ describe('Entregas API - Lógica de Estoque', () => {
 
     await backfillClienteFromDescricao();
 
-    const resGet = await request(app).get(`/api/entregas/${entregaId}`);
+    const resGet = await api.get(`/api/entregas/${entregaId}`);
     expect(resGet.body.cliente).toBe('Ana');
   });
 

@@ -95,6 +95,45 @@ Acesse: http://localhost:3000 (produção) ou a URL do Vite (desenvolvimento)
 
 5. Após deploy, atualize as URLs no Amazon Developer Console
 
+## Deploy no Cloudflare Workers (em teste)
+
+Alternativa grátis ao Render que não dorme, então dispensa o cronjob externo. O código fica em `backend/src/` (Hono) e roda ao lado do Express até a migração terminar.
+
+Em vez de `setTimeout` em memória, um Cron Trigger roda a cada minuto e busca no banco os avisos vencidos (`src/scheduler.js`). A coluna `notificado` garante que cada aviso toca uma vez só. O frontend é servido pelos static assets do próprio Worker.
+
+### Como testar sem risco
+
+O Render continua no ar durante o teste, e o Worker usa o **mesmo banco**. Por isso o Worker sobe com os crons desligados (`crons = []` no `wrangler.toml`): nessa fase ele só serve o app e a API, e os avisos da Alexa continuam saindo do Render. Com os dois crons ligados, a Alexa falaria cada aviso duas vezes.
+
+Durante o teste, crie entregas pelo app do Render. O Express só agenda o aviso das entregas criadas por ele mesmo (ou no próximo restart).
+
+```bash
+# 1. Migração (idempotente: só cria o que falta, mais os índices usados pelo cron)
+cd backend
+TURSO_DATABASE_URL=<url> TURSO_AUTH_TOKEN=<token> npm run migrate
+
+# 2. Login na Cloudflare e secrets do banco
+npx wrangler login
+npx wrangler secret put TURSO_DATABASE_URL
+npx wrangler secret put TURSO_AUTH_TOKEN
+
+# 3. Deploy (builda o frontend e publica em https://salgados-delivery.<conta>.workers.dev)
+npm run cf:deploy
+npm run cf:logs   # logs em tempo real, inclusive das execuções do cron
+```
+
+Desenvolvimento local: crie `backend/.dev.vars` com `TURSO_DATABASE_URL` e `TURSO_AUTH_TOKEN` e rode `npm run cf:dev`. Para disparar o cron na mão, use `curl "http://localhost:8787/__scheduled?cron=*+*+*+*+*"`.
+
+### Virada para produção
+
+Faça nesta ordem, para não haver janela com aviso duplicado:
+
+1. Suspenda o serviço no Render e desligue o cronjob externo.
+2. No `wrangler.toml`, troque `crons = []` pela linha comentada com os dois crons.
+3. Rode `npm run cf:deploy`. Na próxima execução, o cron dispara os avisos que venceram no meio-tempo, desde que a entrega ainda não tenha acontecido.
+
+**Rollback:** volte para `crons = []` e rode o deploy de novo (ou exclua o Worker). Depois reative o Render e o cronjob. O banco é o mesmo, e o Express reagenda os pendentes no boot.
+
 ## Uso no iOS
 
 1. Acesse o app pelo Safari
@@ -115,6 +154,13 @@ salgados-delivery/
 │   │   ├── estoque.js     # CRUD de estoque + log de movimentações
 │   │   ├── lembretes.js   # Lembretes avulsos
 │   │   └── lembretes-mensais.js  # Lembretes recorrentes mensais
+│   ├── src/                # Versão Cloudflare Workers (Hono)
+│   │   ├── worker.js       # Entrada: fetch + scheduled (cron)
+│   │   ├── app.js          # Rotas da API
+│   │   ├── scheduler.js    # Avisos da Alexa e auto-conclusão (cron)
+│   │   └── consultas.js    # Queries em lote (limite de subrequests)
+│   ├── scripts/migrate.js  # Cria tabelas/índices no Turso
+│   ├── wrangler.toml       # Config do Worker
 │   └── .env                # Variáveis de ambiente
 ├── frontend/                # App React (Vite + TypeScript + Tailwind)
 │   ├── src/
