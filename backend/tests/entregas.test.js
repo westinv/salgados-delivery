@@ -2,7 +2,7 @@ process.env.NODE_ENV = 'test';
 
 const request = require('supertest');
 const express = require('express');
-const { initDatabase, db, estoque, entregas, itensPedido, backfillClienteFromDescricao } = require('../database');
+const { initDatabase, db, estoque, entregas, itensPedido, sessoes, backfillClienteFromDescricao } = require('../database');
 const { router: entregasRoutes } = require('../routes/entregas');
 const honoApp = require('../src/app');
 
@@ -20,11 +20,15 @@ function clienteExpress() {
   };
 }
 
+// O app Hono inteiro exige login: a sessão é criada no primeiro uso, quando o
+// beforeAll já iniciou o banco.
 function clienteHono() {
+  let tokenSessao;
   const chamar = async (method, path, body) => {
+    tokenSessao ??= (await sessoes.criar()).token;
     const res = await honoApp.request(path, {
       method,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenSessao}` },
       body: body ? JSON.stringify(body) : undefined,
     });
     return { statusCode: res.status, body: await res.json() };

@@ -3,7 +3,7 @@ process.env.NODE_ENV = 'test';
 // entregas.test.js limpa as tabelas do test.db.
 process.env.TURSO_DATABASE_URL = 'file:scheduler-test.db';
 
-const { initDatabase, db, tokens } = require('../database');
+const { initDatabase, db, tokens, sessoes } = require('../database');
 const { processarAvisos } = require('../src/scheduler');
 const app = require('../src/app');
 
@@ -115,10 +115,11 @@ describe('Scheduler (cron do Worker)', () => {
   });
 
   test('rotas mantêm "notificado" coerente ao criar e editar', async () => {
+    const { token } = await sessoes.criar();
     const chamar = async (method, path, body) => {
       const res = await app.request(path, {
         method,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(body),
       });
       return res.json();

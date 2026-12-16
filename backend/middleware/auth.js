@@ -1,15 +1,20 @@
 // middleware/auth.js - Autenticação da API
-// - requireSessao: exige o token de sessão do app (login com senha)
-// - requireAlexaToken: exige o token secreto da skill da Alexa (ALEXA_API_TOKEN)
+// - Sessão do app (login com senha): toda rota /api e /auth, menos as públicas
+// - Token secreto da skill da Alexa (ALEXA_API_TOKEN): só /api/alexa
+//
+// As regras são compartilhadas com o Worker (src/middleware/auth.js); aqui
+// ficam também os middlewares do Express.
 const crypto = require("crypto");
 const { sessoes } = require("../database");
 
 // Rotas abertas mesmo dentro de /api e /auth
 const ROTAS_PUBLICAS = new Set(["/api/login", "/api/verificar-sessao"]);
 
-function extrairBearer(req) {
-  const header = req.headers.authorization || "";
-  const match = header.match(/^Bearer\s+(.+)$/i);
+const NAO_AUTENTICADO = "Não autenticado";
+const ERRO_VERIFICAR_SESSAO = "Erro ao verificar sessão";
+
+function extrairBearer(header) {
+  const match = String(header || "").match(/^Bearer\s+(.+)$/i);
   return match ? match[1].trim() : null;
 }
 
@@ -20,38 +25,68 @@ function tokensIguais(a, b) {
   return crypto.timingSafeEqual(hashA, hashB);
 }
 
+// /api/alexa tem o próprio token (ver checarTokenAlexa)
+function rotaPublica(rota) {
+  return ROTAS_PUBLICAS.has(rota) || rota === "/api/alexa" || rota.startsWith("/api/alexa/");
+}
+
+async function sessaoValida(header) {
+  const token = extrairBearer(header);
+  return token ? sessoes.verificar(token) : false;
+}
+
+// null se o token da Alexa confere; senão { status, error } para responder
+function checarTokenAlexa(header) {
+  const esperado = process.env.ALEXA_API_TOKEN;
+  if (!esperado) {
+    return {
+      status: 503,
+      error: "Integração com a Alexa desativada (ALEXA_API_TOKEN não configurado)",
+    };
+  }
+
+  const recebido = extrairBearer(header);
+  if (!recebido || !tokensIguais(recebido, esperado)) {
+    return { status: 401, error: "Token da Alexa inválido" };
+  }
+  return null;
+}
+
+// --- Express ---
+
 async function requireSessao(req, res, next) {
-  const rota = `${req.baseUrl}${req.path}`;
-  if (ROTAS_PUBLICAS.has(rota) || rota.startsWith("/api/alexa")) {
+  if (rotaPublica(`${req.baseUrl}${req.path}`)) {
     return next();
   }
 
+  let valida;
   try {
-    const token = extrairBearer(req);
-    const valida = token ? await sessoes.verificar(token) : false;
-    if (!valida) {
-      return res.status(401).json({ error: "Não autenticado" });
-    }
-    next();
+    valida = await sessaoValida(req.headers.authorization);
   } catch (error) {
     console.error("Erro ao verificar sessão:", error);
-    res.status(500).json({ error: "Erro ao verificar sessão" });
+    return res.status(500).json({ error: ERRO_VERIFICAR_SESSAO });
   }
-}
-
-function requireAlexaToken(req, res, next) {
-  const esperado = process.env.ALEXA_API_TOKEN;
-  if (!esperado) {
-    return res.status(503).json({
-      error: "Integração com a Alexa desativada (ALEXA_API_TOKEN não configurado)",
-    });
-  }
-
-  const recebido = extrairBearer(req);
-  if (!recebido || !tokensIguais(recebido, esperado)) {
-    return res.status(401).json({ error: "Token da Alexa inválido" });
+  if (!valida) {
+    return res.status(401).json({ error: NAO_AUTENTICADO });
   }
   next();
 }
 
-module.exports = { requireSessao, requireAlexaToken, extrairBearer };
+function requireAlexaToken(req, res, next) {
+  const falha = checarTokenAlexa(req.headers.authorization);
+  if (falha) {
+    return res.status(falha.status).json({ error: falha.error });
+  }
+  next();
+}
+
+module.exports = {
+  NAO_AUTENTICADO,
+  ERRO_VERIFICAR_SESSAO,
+  extrairBearer,
+  rotaPublica,
+  sessaoValida,
+  checarTokenAlexa,
+  requireSessao,
+  requireAlexaToken,
+};

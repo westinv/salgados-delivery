@@ -2,9 +2,9 @@
 // O config.js NÃO vai para o git: ele tem o token secreto.
 module.exports = {
   // Endereço do app, sem barra no final
-  APP_URL: 'https://SEU-APP.onrender.com',
+  APP_URL: 'https://salgados-delivery.simone-salgados.workers.dev',
 
-  // O mesmo valor de ALEXA_API_TOKEN cadastrado no Render
+  // O mesmo valor do secret ALEXA_API_TOKEN cadastrado no Worker (Cloudflare)
   ALEXA_API_TOKEN: 'cole-aqui-o-token',
 
   // Envia à Alexa a lista real de clientes e sabores do app a cada conversa

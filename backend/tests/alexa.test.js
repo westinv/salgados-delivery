@@ -1,8 +1,7 @@
 process.env.NODE_ENV = 'test';
 
-const request = require('supertest');
 const { initDatabase, db, estoque } = require('../database');
-const app = require('../server');
+const { servidores } = require('./helpers/servidores');
 
 const TOKEN_ALEXA = 'token-da-alexa-para-testes';
 const auth = { Authorization: `Bearer ${TOKEN_ALEXA}` };
@@ -24,11 +23,10 @@ async function inserirCliente(nome) {
   });
 }
 
-function previa(corpo) {
-  return request(app).post('/api/alexa/previa').set(auth).send(corpo);
-}
+describe.each(servidores())('API da Alexa [%s]', (_nome, criarCliente) => {
+  const api = criarCliente();
+  const previa = (corpo) => api.post('/api/alexa/previa', corpo, auth);
 
-describe('API da Alexa', () => {
   beforeAll(async () => {
     await initDatabase();
   });
@@ -120,7 +118,7 @@ describe('API da Alexa', () => {
   test('pedido confirmado é gravado e debita o estoque', async () => {
     const { body } = await previa({ quantidade: 100, tipo: 'sortidos', cliente: 'Ana', data: '2050-01-01', horario: '16:00' });
 
-    const res = await request(app).post('/api/alexa/pedidos').set(auth).send({ pedido: body.pedido });
+    const res = await api.post('/api/alexa/pedidos', { pedido: body.pedido }, auth);
 
     expect(res.statusCode).toBe(201);
     expect(res.body.success).toBe(true);
@@ -134,7 +132,7 @@ describe('API da Alexa', () => {
     const { body } = await previa({ quantidade: 100, tipo: 'sortidos', cliente: 'Ana', data: '2050-01-01', horario: '16:00' });
     await db.execute("UPDATE estoque SET quantidade = 5 WHERE nome = 'Kibe'");
 
-    const res = await request(app).post('/api/alexa/pedidos').set(auth).send({ pedido: body.pedido });
+    const res = await api.post('/api/alexa/pedidos', { pedido: body.pedido }, auth);
 
     expect(res.statusCode).toBe(400);
     expect(res.body.fala).toContain('Estoque insuficiente para: Kibe');

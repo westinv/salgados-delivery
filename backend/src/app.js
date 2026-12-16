@@ -11,14 +11,24 @@ const { dataLocalNegocio } = require("./utils/data");
 const { lerCorpo, tokenDaRequisicao } = require("./utils/http");
 
 const authRoutes = require("./routes/auth");
-const entregasRoutes = require("./routes/entregas");
+const { router: entregasRoutes } = require("./routes/entregas");
 const lembretesRoutes = require("./routes/lembretes");
 const lembretesMensaisRoutes = require("./routes/lembretes-mensais");
 const estoqueRoutes = require("./routes/estoque");
+const alexaRoutes = require("./routes/alexa");
+const { exigirSessao, exigirTokenAlexa } = require("./middleware/auth");
 
 const app = new Hono();
 
+// Autenticação. No Hono a ordem de registro vale: os middlewares precisam vir
+// antes das rotas. /api/alexa usa só o token da skill (ALEXA_API_TOKEN); o resto
+// de /api e /auth exige a sessão do login, menos login e verificar-sessao.
+app.use("/api/alexa/*", exigirTokenAlexa);
+app.use("/api/*", exigirSessao);
+app.use("/auth/*", exigirSessao);
+
 // Rotas da API
+app.route("/api/alexa", alexaRoutes);
 app.route("/auth", authRoutes);
 app.route("/api/entregas", entregasRoutes);
 app.route("/api/lembretes", lembretesRoutes);
@@ -83,8 +93,10 @@ app.post("/api/alterar-senha", async (c) => {
       return c.json({ error: "Senhas são obrigatórias" }, 400);
     }
 
+    // 400 e não 401: o frontend trata 401 como sessão expirada e deslogaria
+    // quem só errou a senha atual.
     if (!(await usuarios.verificarSenha(senhaAtual))) {
-      return c.json({ error: "Senha atual incorreta" }, 401);
+      return c.json({ error: "Senha atual incorreta" }, 400);
     }
 
     await usuarios.alterarSenha(novaSenha);

@@ -3,7 +3,8 @@
 # Secrets (não ficam neste arquivo):
 #   npx wrangler secret put TURSO_DATABASE_URL
 #   npx wrangler secret put TURSO_AUTH_TOKEN
-# Em desenvolvimento local, coloque os dois no arquivo .dev.vars.
+#   npx wrangler secret put ALEXA_API_TOKEN   (pedidos por voz; sem ele /api/alexa responde 503)
+# Em desenvolvimento local, coloque-os no arquivo .dev.vars.
 
 name = "salgados-delivery"
 main = "src/worker.js"
@@ -14,6 +15,8 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 NODE_ENV = "production"
+# Minutos de antecedência do aviso nos pedidos feitos pela Alexa (padrão 30)
+# ALEXA_ANTECEDENCIA_MINUTOS = "30"
 
 # O require("@libsql/client") do database.js resolveria para o build Node
 # (com binários nativos). No Worker, usa o cliente HTTP.

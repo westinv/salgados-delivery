@@ -17,7 +17,7 @@ Também dá para abrir primeiro e falar depois: **"Alexa, abre Simone Salgados"*
    - corrige o **nome do cliente** comparando com os nomes que já existem no app ("Simoni" vira "Simone");
    - confere estoque e horário (pelo menos 5 minutos no futuro). Se faltar dia, usa hoje. "Às 4" sem dizer "da tarde" vira 16h.
 3. A Alexa lê o resumo e pergunta se pode anotar. **Nada é gravado antes do "sim".**
-4. Com o "sim", a skill chama `POST /api/alexa/pedidos` e o pedido entra no app com aviso de 30 minutos (ajustável com `ALEXA_ANTECEDENCIA_MINUTOS` no servidor).
+4. Com o "sim", a skill chama `POST /api/alexa/pedidos` e o pedido entra no app com aviso de 30 minutos (ajustável com `ALEXA_ANTECEDENCIA_MINUTOS` em `[vars]` no `backend/wrangler.toml`).
 
 Se algo estiver errado (sabor que não existe, estoque insuficiente, horário que já passou, dois clientes com o mesmo nome), a Alexa pergunta só aquele dado de novo.
 
@@ -43,40 +43,39 @@ No terminal (qualquer pasta):
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Guarde o valor: ele vai no Render (passo 2) e na skill (passo 6).
+Guarde o valor: ele vai no Worker (passo 2) e na skill (passo 5).
 
-### 2. Configurar o servidor (Render)
+### 2. Configurar e publicar o app (Cloudflare Workers)
 
-1. No painel do Render, abra o serviço **salgados-delivery** → **Environment** → **Add Environment Variable**:
-   - `ALEXA_API_TOKEN` = o token do passo 1
-2. Salve e faça o deploy desta versão do código.
+O app roda no Cloudflare Workers, em `https://salgados-delivery.simone-salgados.workers.dev`. Com este código na pasta do projeto:
+
+```bash
+cd backend
+npm install
+npx wrangler login                        # só na primeira vez neste computador (abre o navegador)
+npx wrangler secret put ALEXA_API_TOKEN   # cole o token do passo 1 quando pedir
+npm run cf:deploy                         # builda o frontend e publica o Worker
+```
+
+O secret também pode ser cadastrado no painel da Cloudflare: **Workers & Pages** → **salgados-delivery** → **Settings** → **Variables and Secrets** → **Add**, com tipo **Secret**. O código novo continua sendo publicado pelo `npm run cf:deploy`.
 
 > Esta versão também **fecha a API do app**: todas as rotas passam a exigir login. Se o app estiver aberto no celular durante o deploy e der erro, é só recarregar a página. Quem já estava logado continua logado.
 
-### 3. Manter o servidor acordado (recomendado)
+O Worker não "dorme" como o plano grátis do Render, então não precisa de cronjob externo para manter o app acordado.
 
-O plano gratuito do Render "dorme" depois de 15 minutos sem uso, e acordar demora mais que os **8 segundos** que a Alexa espera. Para evitar isso:
+### 3. Conferir o servidor
 
-1. Crie uma conta grátis em <https://cron-job.org>.
-2. **Create cronjob**: URL `https://SEU-APP.onrender.com/health`, a cada **10 minutos**.
-
-(O plano gratuito tem 750 horas por mês, o que dá para um serviço ligado o mês inteiro.)
-
-Sem isso a skill ainda funciona, mas o primeiro pedido depois de um tempo parado pode responder *"O app está acordando, tenta de novo daqui a um minuto."*
-
-### 4. Conferir o servidor
-
-Troque o endereço e o token:
+Troque `SEU_TOKEN` pelo token do passo 1:
 
 ```bash
-curl -H "Authorization: Bearer SEU_TOKEN" https://SEU-APP.onrender.com/api/alexa/catalogo
+curl -H "Authorization: Bearer SEU_TOKEN" https://salgados-delivery.simone-salgados.workers.dev/api/alexa/catalogo
 ```
 
 Deve aparecer algo como `{"sabores":["Coxinha","Kibe","Queijo","Risoles"],"clientes":[...]}`.
 
-### 5. Criar a skill no Alexa Developer Console
+### 4. Criar a skill no Alexa Developer Console
 
-1. Acesse <https://developer.amazon.com/alexa/console/ask> com a conta Amazon **do Echo onde a skill vai ser usada** (veja o passo 8).
+1. Acesse <https://developer.amazon.com/alexa/console/ask> com a conta Amazon **do Echo onde a skill vai ser usada** (veja o passo 7).
 2. **Create Skill**:
    - **Name:** `Simone Salgados`
    - **Primary locale:** `Portuguese (BR)`
@@ -85,7 +84,7 @@ Deve aparecer algo como `{"sabores":["Coxinha","Kibe","Queijo","Risoles"],"clien
    - **Template:** `Start from Scratch`
 3. Clique em **Create Skill** e espere a criação terminar (cerca de 1 minuto).
 
-### 6. Colar o modelo e o código
+### 5. Colar o modelo e o código
 
 **Modelo de interação**
 
@@ -101,13 +100,13 @@ Na aba **Code**, dentro da pasta `lambda`:
 2. `package.json`: apague tudo e cole o conteúdo de `lambda/package.json`.
 3. Crie `api.js` (**New File** → `lambda/api.js`) e cole o conteúdo de `lambda/api.js`.
 4. Crie `config.js` (**New File** → `lambda/config.js`), cole o conteúdo de `lambda/config.example.js` e preencha:
-   - `APP_URL`: o endereço do app, sem barra no final (ex.: `https://salgados-delivery.onrender.com`)
+   - `APP_URL`: `https://salgados-delivery.simone-salgados.workers.dev` (sem barra no final)
    - `ALEXA_API_TOKEN`: o mesmo token do passo 1
 5. **Save** e depois **Deploy**. Espere terminar.
 
 > O `config.js` fica só no console da Alexa (visível apenas para a sua conta de desenvolvedor). Ele não está no repositório de propósito: tem o token.
 
-### 7. Testar no console
+### 6. Testar no console
 
 1. Aba **Test** → troque **Off** para **Development**.
 2. Digite ou fale:
@@ -118,7 +117,7 @@ Na aba **Code**, dentro da pasta `lambda`:
 
 Para ver os logs da skill: aba **Code** → botão **CloudWatch Logs**. Cada pedido aparece como `Pedido da Alexa: {...}`, com o que a Alexa entendeu.
 
-### 8. Usar no Echo
+### 7. Usar no Echo
 
 - Uma skill em desenvolvimento funciona nos aparelhos da **mesma conta Amazon** usada no console. Não precisa publicar nem ativar nada.
 - Se o Echo da sua mãe estiver em **outra conta**: aba **Distribution**, preencha os campos obrigatórios (nome, descrições e ícones simples bastam), depois **Availability** → **Beta Test** → adicione o e-mail da conta dela. Ela recebe um convite por e-mail para ativar a skill.
@@ -141,7 +140,7 @@ São quatro proteções em camadas:
 1. **Lista no modelo**: o tipo `NOME_CLIENTE` (em **Build → Slot Types**) ajuda a Alexa a reconhecer os nomes já na primeira frase. Para preencher com os clientes reais do app (repita de vez em quando):
 
    ```bash
-   curl -s -H "Authorization: Bearer SEU_TOKEN" https://SEU-APP.onrender.com/api/alexa/catalogo \
+   curl -s -H "Authorization: Bearer SEU_TOKEN" https://salgados-delivery.simone-salgados.workers.dev/api/alexa/catalogo \
      | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.stringify(JSON.parse(s).clientes.map((n,i)=>({id:'CLIENTE_'+(i+1),name:{value:n}})),null,2)))"
    ```
 
@@ -154,10 +153,10 @@ São quatro proteções em camadas:
 
 | A Alexa diz / acontece | Causa e solução |
 |---|---|
-| "O app recusou o acesso…" | O token do `config.js` está diferente do `ALEXA_API_TOKEN` do Render. |
-| "A integração com a Alexa está desligada no app…" | Falta cadastrar `ALEXA_API_TOKEN` no Render (passo 2). |
-| "O app está acordando…" | O servidor estava dormindo. Configure o passo 3. |
-| "A skill ainda não foi configurada…" | Falta o `lambda/config.js` no console (passo 6). |
+| "O app recusou o acesso…" | O token do `config.js` está diferente do secret `ALEXA_API_TOKEN` do Worker. |
+| "A integração com a Alexa está desligada no app…" | Falta cadastrar o secret `ALEXA_API_TOKEN` no Worker (passo 2). |
+| "O app está acordando…" | O app demorou mais de 6 segundos para responder (raro no Worker; pode ser lentidão no banco). Tente de novo. Os logs ficam em `npm run cf:logs` ou no painel, aba **Observability**. |
+| "A skill ainda não foi configurada…" | Falta o `lambda/config.js` no console (passo 5). |
 | "There was a problem with the requested skill's response" ao abrir a skill ou quando ela pergunta algo de novo | Troque `USAR_DYNAMIC_ENTITIES` para `false` no `config.js` e faça **Deploy**. A skill funciona igual, só sem a lista dinâmica. |
 | "Não tive resposta do app. Confira no app…" | O pedido pode ou não ter sido gravado: confira no app antes de repetir, para não duplicar. |
 | A Alexa abre outra coisa | Fale devagar "Simone Salgados", ou use "Alexa, abre Simone Salgados" e depois o pedido. |

@@ -69,75 +69,85 @@ router.get("/:id", async (c) => {
   }
 });
 
+/**
+ * Cria uma entrega com seus itens e debita o estoque.
+ * Usada pelo POST /api/entregas e pelos pedidos por voz (/api/alexa/pedidos).
+ * @returns {Promise<{status: number, body: object}>}
+ */
+async function criarEntrega(payload) {
+  const { data, horario, descricao, cliente, embalagem, antecedencia_minutos, itens } =
+    payload || {};
+
+  if (!data || !horario || !descricao) {
+    return { status: 400, body: { error: "Campos obrigatórios: data, horario, descricao" } };
+  }
+
+  // Permite agendar se faltar pelo menos 5 minutos
+  if (dataHoraBrasilia(data, horario).getTime() <= Date.now() + CINCO_MINUTOS) {
+    return {
+      status: 400,
+      body: { error: "A entrega deve ser agendada com pelo menos 5 minutos de antecedência" },
+    };
+  }
+
+  // --- VALIDAÇÃO DE ESTOQUE ---
+  const itensPedidos = itensValidos(itens);
+  const estoqueAtual = await estoquePorIds(itensPedidos.map((i) => i.estoque_id));
+  for (const item of itensPedidos) {
+    const itemEstoque = estoqueAtual.get(Number(item.estoque_id));
+    if (!itemEstoque) {
+      return { status: 400, body: { error: `Item de estoque ID ${item.estoque_id} não encontrado` } };
+    }
+    if (itemEstoque.quantidade < item.quantidade) {
+      return {
+        status: 400,
+        body: { error: `Estoque insuficiente para: ${itemEstoque.nome}. Disponível: ${itemEstoque.quantidade}` },
+      };
+    }
+  }
+
+  const novaEntrega = await entregas.criar({
+    data,
+    horario,
+    descricao,
+    cliente: cliente || "",
+    embalagem: embalagem || "",
+    antecedencia_minutos: antecedencia_minutos || 30,
+  });
+
+  // Itens do pedido, débito do estoque e flag do aviso em uma única ida ao banco
+  await executarEmLote([
+    ...itensPedidos.flatMap((item) => [
+      stmtAdicionarItem(novaEntrega.id, item.estoque_id, item.quantidade),
+      stmtDebitarEstoque(item.estoque_id, item.quantidade),
+    ]),
+    stmtDefinirNotificado("entregas", novaEntrega.id, !avisoAindaVaiTocar(novaEntrega)),
+  ]);
+
+  const tokenData = await tokens.obter();
+  const voiceMonkeyConfigurado = !!tokenData?.access_token;
+
+  return {
+    status: 201,
+    body: {
+      success: true,
+      entrega: novaEntrega,
+      alexa: {
+        success: voiceMonkeyConfigurado,
+        configured: voiceMonkeyConfigurado,
+        message: voiceMonkeyConfigurado
+          ? "Notificação agendada!"
+          : "Configure o Voice Monkey para receber avisos na Alexa",
+      },
+    },
+  };
+}
+
 // POST /api/entregas - Cria nova entrega
 router.post("/", async (c) => {
   try {
-    const { data, horario, descricao, cliente, embalagem, antecedencia_minutos, itens } =
-      await lerCorpo(c);
-
-    if (!data || !horario || !descricao) {
-      return c.json({ error: "Campos obrigatórios: data, horario, descricao" }, 400);
-    }
-
-    // Permite agendar se faltar pelo menos 5 minutos
-    if (dataHoraBrasilia(data, horario).getTime() <= Date.now() + CINCO_MINUTOS) {
-      return c.json(
-        { error: "A entrega deve ser agendada com pelo menos 5 minutos de antecedência" },
-        400,
-      );
-    }
-
-    // --- VALIDAÇÃO DE ESTOQUE ---
-    const itensPedidos = itensValidos(itens);
-    const estoqueAtual = await estoquePorIds(itensPedidos.map((i) => i.estoque_id));
-    for (const item of itensPedidos) {
-      const itemEstoque = estoqueAtual.get(Number(item.estoque_id));
-      if (!itemEstoque) {
-        return c.json({ error: `Item de estoque ID ${item.estoque_id} não encontrado` }, 400);
-      }
-      if (itemEstoque.quantidade < item.quantidade) {
-        return c.json(
-          { error: `Estoque insuficiente para: ${itemEstoque.nome}. Disponível: ${itemEstoque.quantidade}` },
-          400,
-        );
-      }
-    }
-
-    const novaEntrega = await entregas.criar({
-      data,
-      horario,
-      descricao,
-      cliente: cliente || "",
-      embalagem: embalagem || "",
-      antecedencia_minutos: antecedencia_minutos || 30,
-    });
-
-    // Itens do pedido, débito do estoque e flag do aviso em uma única ida ao banco
-    await executarEmLote([
-      ...itensPedidos.flatMap((item) => [
-        stmtAdicionarItem(novaEntrega.id, item.estoque_id, item.quantidade),
-        stmtDebitarEstoque(item.estoque_id, item.quantidade),
-      ]),
-      stmtDefinirNotificado("entregas", novaEntrega.id, !avisoAindaVaiTocar(novaEntrega)),
-    ]);
-
-    const tokenData = await tokens.obter();
-    const voiceMonkeyConfigurado = !!tokenData?.access_token;
-
-    return c.json(
-      {
-        success: true,
-        entrega: novaEntrega,
-        alexa: {
-          success: voiceMonkeyConfigurado,
-          configured: voiceMonkeyConfigurado,
-          message: voiceMonkeyConfigurado
-            ? "Notificação agendada!"
-            : "Configure o Voice Monkey para receber avisos na Alexa",
-        },
-      },
-      201,
-    );
+    const { status, body } = await criarEntrega(await lerCorpo(c));
+    return c.json(body, status);
   } catch (error) {
     console.error("Erro ao criar entrega:", error);
     return c.json({ error: "Erro ao criar entrega" }, 500);
@@ -355,4 +365,4 @@ router.post("/testar-notificacao", async (c) => {
   }
 });
 
-module.exports = router;
+module.exports = { router, criarEntrega };

@@ -83,7 +83,9 @@ npm run build
 
 Acesse: http://localhost:3000 (produção) ou a URL do Vite (desenvolvimento)
 
-## Deploy no Render.com
+## Deploy no Render.com (antigo)
+
+O app saiu do Render e roda no Cloudflare Workers (seção abaixo). Mantido como referência e para rollback.
 
 1. Crie uma conta em https://render.com
 2. Conecte seu repositório GitHub
@@ -97,44 +99,38 @@ Acesse: http://localhost:3000 (produção) ou a URL do Vite (desenvolvimento)
 
 5. Após deploy, atualize as URLs no Amazon Developer Console
 
-## Deploy no Cloudflare Workers (em teste)
+## Deploy no Cloudflare Workers (produção)
 
-Alternativa grátis ao Render que não dorme, então dispensa o cronjob externo. O código fica em `backend/src/` (Hono) e roda ao lado do Express até a migração terminar.
+O app está no ar em https://salgados-delivery.simone-salgados.workers.dev. O Worker não dorme, então dispensa o cronjob externo. O código fica em `backend/src/` (Hono); o Express continua no repositório e os testes rodam contra os dois.
 
 Em vez de `setTimeout` em memória, um Cron Trigger roda a cada minuto e busca no banco os avisos vencidos (`src/scheduler.js`). A coluna `notificado` garante que cada aviso toca uma vez só. O frontend é servido pelos static assets do próprio Worker.
 
-### Como testar sem risco
-
-O Render continua no ar durante o teste, e o Worker usa o **mesmo banco**. Por isso o Worker sobe com os crons desligados (`crons = []` no `wrangler.toml`): nessa fase ele só serve o app e a API, e os avisos da Alexa continuam saindo do Render. Com os dois crons ligados, a Alexa falaria cada aviso duas vezes.
-
-Durante o teste, crie entregas pelo app do Render. O Express só agenda o aviso das entregas criadas por ele mesmo (ou no próximo restart).
+### Publicar
 
 ```bash
 # 1. Migração (idempotente: só cria o que falta, mais os índices usados pelo cron)
 cd backend
 TURSO_DATABASE_URL=<url> TURSO_AUTH_TOKEN=<token> npm run migrate
 
-# 2. Login na Cloudflare e secrets do banco
+# 2. Login na Cloudflare e secrets (cada um só precisa ser cadastrado uma vez)
 npx wrangler login
 npx wrangler secret put TURSO_DATABASE_URL
 npx wrangler secret put TURSO_AUTH_TOKEN
+npx wrangler secret put ALEXA_API_TOKEN   # pedidos por voz (alexa-skill/README.md); sem ele /api/alexa responde 503
 
 # 3. Deploy (builda o frontend e publica em https://salgados-delivery.<conta>.workers.dev)
 npm run cf:deploy
 npm run cf:logs   # logs em tempo real, inclusive das execuções do cron
 ```
 
-Desenvolvimento local: crie `backend/.dev.vars` com `TURSO_DATABASE_URL` e `TURSO_AUTH_TOKEN` e rode `npm run cf:dev`. Para disparar o cron na mão, use `curl "http://localhost:8787/__scheduled?cron=*+*+*+*+*"`.
+Desenvolvimento local: crie `backend/.dev.vars` com `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` (e `ALEXA_API_TOKEN`, se for testar a skill) e rode `npm run cf:dev`. Para disparar o cron na mão, use `curl "http://localhost:8787/__scheduled?cron=*+*+*+*+*"`.
 
-### Virada para produção
+### Voltar para o Render (rollback)
 
-Faça nesta ordem, para não haver janela com aviso duplicado:
+O Worker e o Render usam o **mesmo banco**, e os dois disparam os avisos da Alexa. Com os dois ligados, a Alexa falaria cada aviso duas vezes. Por isso, nesta ordem:
 
-1. Suspenda o serviço no Render e desligue o cronjob externo.
-2. No `wrangler.toml`, troque `crons = []` pela linha comentada com os dois crons.
-3. Rode `npm run cf:deploy`. Na próxima execução, o cron dispara os avisos que venceram no meio-tempo, desde que a entrega ainda não tenha acontecido.
-
-**Rollback:** volte para `crons = []` e rode o deploy de novo (ou exclua o Worker). Depois reative o Render e o cronjob. O banco é o mesmo, e o Express reagenda os pendentes no boot.
+1. No `wrangler.toml`, troque os crons por `crons = []` e rode `npm run cf:deploy` (ou exclua o Worker).
+2. Reative o serviço no Render e o cronjob externo. O Express reagenda os avisos pendentes no boot.
 
 ## Autenticação da API
 
@@ -157,7 +153,12 @@ salgados-delivery/
 ├── backend/
 │   ├── server.js          # Servidor Express (serve frontend/dist em produção)
 │   ├── database.js        # SQLite/Turso
+│   ├── middleware/auth.js # Sessão do login e token da Alexa (regras usadas pelos dois servidores)
+│   ├── services/
+│   │   ├── pedidoVoz.js   # Sortidos, nomes de clientes, datas e horários falados
+│   │   └── pedidoAlexa.js # Prévia e gravação dos pedidos por voz
 │   ├── routes/
+│   │   ├── alexa.js       # /api/alexa (pedidos por voz)
 │   │   ├── auth.js        # Configuração do Voice Monkey (Alexa)
 │   │   ├── entregas.js    # CRUD de entregas + agendamento de avisos
 │   │   ├── estoque.js     # CRUD de estoque + log de movimentações
@@ -166,6 +167,8 @@ salgados-delivery/
 │   ├── src/                # Versão Cloudflare Workers (Hono)
 │   │   ├── worker.js       # Entrada: fetch + scheduled (cron)
 │   │   ├── app.js          # Rotas da API
+│   │   ├── middleware/auth.js # Login e token da Alexa no Hono
+│   │   ├── routes/alexa.js # /api/alexa (pedidos por voz)
 │   │   ├── scheduler.js    # Avisos da Alexa e auto-conclusão (cron)
 │   │   └── consultas.js    # Queries em lote (limite de subrequests)
 │   ├── scripts/migrate.js  # Cria tabelas/índices no Turso
@@ -180,7 +183,8 @@ salgados-delivery/
 │   │   └── context/          # Auth/Data contexts (React Context)
 │   ├── public/manifest.json  # PWA config
 │   └── public/sw.js          # Service Worker
-└── render.yaml              # Config deploy
+├── alexa-skill/             # Skill "Simone Salgados" (pedidos por voz)
+└── render.yaml              # Config deploy no Render (antigo)
 ```
 
 ## API Endpoints
@@ -201,5 +205,4 @@ salgados-delivery/
 ## Limitações
 
 - A Alexa Reminders API requer uma Skill registrada para funcionar completamente
-- O plano gratuito do Render "dorme" após 15min de inatividade
 - O dispositivo Alexa deve estar online no momento do lembrete
