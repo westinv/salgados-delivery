@@ -1,4 +1,5 @@
 // database.js - Configuração do banco SQLite com Turso
+const crypto = require("crypto");
 const { createClient } = require("@libsql/client");
 
 // Configuração do cliente Turso
@@ -341,6 +342,18 @@ const entregas = {
       sql: "UPDATE entregas SET notificado = 1 WHERE id = ?",
       args: [id],
     });
+  },
+
+  // Nomes de clientes já usados, do pedido mais recente para o mais antigo
+  listarClientes: async () => {
+    const result = await db.execute(
+      `SELECT cliente, MAX(data || ' ' || horario) AS ultimo
+       FROM entregas
+       WHERE cliente IS NOT NULL AND TRIM(cliente) <> ''
+       GROUP BY LOWER(TRIM(cliente))
+       ORDER BY ultimo DESC`,
+    );
+    return result.rows.map((r) => String(r.cliente).trim());
   },
 };
 
@@ -703,9 +716,8 @@ const usuarios = {
 
 const sessoes = {
   criar: async () => {
-    // Gera token aleatório
-    const token =
-      Math.random().toString(36).substring(2) + Date.now().toString(36);
+    // Gera token aleatório criptograficamente seguro
+    const token = crypto.randomBytes(32).toString("hex");
     // Expira em 7 dias
     const expiresAt = new Date(
       Date.now() + 7 * 24 * 60 * 60 * 1000,

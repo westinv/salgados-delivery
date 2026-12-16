@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "jest",
+    "test": "jest --runInBand",
     "cf:build": "npm --prefix ../frontend install && npm --prefix ../frontend run build",
     "cf:dev": "npm run cf:build && wrangler dev --test-scheduled",
     "cf:deploy": "npm run cf:build && wrangler deploy",

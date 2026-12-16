@@ -194,83 +194,97 @@ router.get("/por-data/:data", async (req, res) => {
   }
 });
 
-// POST /api/entregas - Cria nova entrega
-router.post("/", async (req, res) => {
-  try {
-    const { data, horario, descricao, cliente, embalagem, antecedencia_minutos, itens } =
-      req.body;
+// Cria uma entrega (usada pelo app e pela skill da Alexa).
+// Retorna { status, body } para a rota repassar como resposta HTTP.
+async function criarEntrega(payload) {
+  const { data, horario, descricao, cliente, embalagem, antecedencia_minutos, itens } =
+    payload || {};
 
-    if (!data || !horario || !descricao) {
-      return res.status(400).json({
-        error: "Campos obrigatórios: data, horario, descricao",
-      });
-    }
+  if (!data || !horario || !descricao) {
+    return {
+      status: 400,
+      body: { error: "Campos obrigatórios: data, horario, descricao" },
+    };
+  }
 
-    // Interpreta a data/hora como horário de Brasília (UTC-3)
-    const dataHoraEntrega = new Date(`${data}T${horario}:00-03:00`);
-    const agora = new Date();
+  // Interpreta a data/hora como horário de Brasília (UTC-3)
+  const dataHoraEntrega = new Date(`${data}T${horario}:00-03:00`);
+  const agora = new Date();
 
-    // Permite agendar se faltar pelo menos 5 minutos
-    const cincoMinutos = 5 * 60 * 1000;
-    if (dataHoraEntrega.getTime() <= agora.getTime() + cincoMinutos) {
-      return res.status(400).json({
+  // Permite agendar se faltar pelo menos 5 minutos
+  const cincoMinutos = 5 * 60 * 1000;
+  if (dataHoraEntrega.getTime() <= agora.getTime() + cincoMinutos) {
+    return {
+      status: 400,
+      body: {
         error:
           "A entrega deve ser agendada com pelo menos 5 minutos de antecedência",
-      });
-    }
+      },
+    };
+  }
 
-    // --- VALIDAÇÃO DE ESTOQUE ---
-    if (itens && Array.isArray(itens) && itens.length > 0) {
-      for (const item of itens) {
-        if (item.estoque_id && item.quantidade > 0) {
-          const itemEstoque = await estoque.buscarPorId(item.estoque_id);
-          if (!itemEstoque) {
-            return res.status(400).json({ error: `Item de estoque ID ${item.estoque_id} não encontrado` });
-          }
-          if (itemEstoque.quantidade < item.quantidade) {
-            return res.status(400).json({ error: `Estoque insuficiente para: ${itemEstoque.nome}. Disponível: ${itemEstoque.quantidade}` });
-          }
+  // --- VALIDAÇÃO DE ESTOQUE ---
+  if (itens && Array.isArray(itens) && itens.length > 0) {
+    for (const item of itens) {
+      if (item.estoque_id && item.quantidade > 0) {
+        const itemEstoque = await estoque.buscarPorId(item.estoque_id);
+        if (!itemEstoque) {
+          return {
+            status: 400,
+            body: { error: `Item de estoque ID ${item.estoque_id} não encontrado` },
+          };
+        }
+        if (itemEstoque.quantidade < item.quantidade) {
+          return {
+            status: 400,
+            body: {
+              error: `Estoque insuficiente para: ${itemEstoque.nome}. Disponível: ${itemEstoque.quantidade}`,
+            },
+          };
         }
       }
     }
+  }
 
-    const novaEntrega = await entregas.criar({
-      data,
-      horario,
-      descricao,
-      cliente: cliente || "",
-      embalagem: embalagem || "",
+  const novaEntrega = await entregas.criar({
+    data,
+    horario,
+    descricao,
+    cliente: cliente || "",
+    embalagem: embalagem || "",
+    antecedencia_minutos: antecedencia_minutos || 30,
+  });
+
+  // Salva os itens do pedido se foram enviados E debita o estoque
+  if (itens && Array.isArray(itens) && itens.length > 0) {
+    for (const item of itens) {
+      if (item.estoque_id && item.quantidade > 0) {
+        await itensPedido.adicionar(
+          novaEntrega.id,
+          item.estoque_id,
+          item.quantidade,
+        );
+        // Debita a quantidade do estoque
+        await estoque.removerQuantidade(item.estoque_id, item.quantidade);
+      }
+    }
+  }
+
+  const tokenData = await tokens.obter();
+  const voiceMonkeyConfigurado = !!tokenData?.access_token;
+
+  let agendado = false;
+  if (voiceMonkeyConfigurado) {
+    agendarNotificacao({
+      ...novaEntrega,
       antecedencia_minutos: antecedencia_minutos || 30,
     });
+    agendado = true;
+  }
 
-    // Salva os itens do pedido se foram enviados E debita o estoque
-    if (itens && Array.isArray(itens) && itens.length > 0) {
-      for (const item of itens) {
-        if (item.estoque_id && item.quantidade > 0) {
-          await itensPedido.adicionar(
-            novaEntrega.id,
-            item.estoque_id,
-            item.quantidade,
-          );
-          // Debita a quantidade do estoque
-          await estoque.removerQuantidade(item.estoque_id, item.quantidade);
-        }
-      }
-    }
-
-    const tokenData = await tokens.obter();
-    const voiceMonkeyConfigurado = !!tokenData?.access_token;
-
-    let agendado = false;
-    if (voiceMonkeyConfigurado) {
-      agendarNotificacao({
-        ...novaEntrega,
-        antecedencia_minutos: antecedencia_minutos || 30,
-      });
-      agendado = true;
-    }
-
-    res.status(201).json({
+  return {
+    status: 201,
+    body: {
       success: true,
       entrega: novaEntrega,
       alexa: {
@@ -280,7 +294,15 @@ router.post("/", async (req, res) => {
           ? "Notificação agendada!"
           : "Configure o Voice Monkey para receber avisos na Alexa",
       },
-    });
+    },
+  };
+}
+
+// POST /api/entregas - Cria nova entrega
+router.post("/", async (req, res) => {
+  try {
+    const { status, body } = await criarEntrega(req.body);
+    res.status(status).json(body);
   } catch (error) {
     console.error("Erro ao criar entrega:", error);
     res.status(500).json({ error: "Erro ao criar entrega" });
@@ -519,4 +541,4 @@ router.post("/testar-notificacao", async (req, res) => {
   }
 });
 
-module.exports = { router, inicializarAgendamentos };
+module.exports = { router, inicializarAgendamentos, criarEntrega };

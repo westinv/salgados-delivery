@@ -39,6 +39,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Qualquer chamada recusada pelo servidor (sessão expirada) volta para o login
+  useEffect(() => {
+    const onSessaoExpirada = () => setAuthenticated(false);
+    window.addEventListener(api.SESSAO_EXPIRADA_EVENT, onSessaoExpirada);
+    return () => window.removeEventListener(api.SESSAO_EXPIRADA_EVENT, onSessaoExpirada);
+  }, []);
+
   const login = useCallback(async (senha: string) => {
     const res = await api.login(senha);
     api.setToken(res.token);

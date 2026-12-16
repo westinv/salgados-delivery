@@ -6,6 +6,7 @@ Sistema para agendar entregas de salgados com notificação verbal via Alexa Ech
 
 - Cadastro de entregas com data, horário e descrição
 - Notificação verbal na Alexa X minutos antes da entrega
+- Pedidos por voz: "Alexa, pede pra Simone Salgados anotar 100 sortidos pra Ana hoje às 16h" (veja [alexa-skill/README.md](alexa-skill/README.md))
 - PWA que funciona no iOS como app de tela cheia
 - Funciona offline (visualização)
 
@@ -92,6 +93,7 @@ Acesse: http://localhost:3000 (produção) ou a URL do Vite (desenvolvimento)
    - `AMAZON_CLIENT_SECRET`
    - `REDIRECT_URI` = https://seu-app.onrender.com/auth/callback
    - `FRONTEND_URL` = https://seu-app.onrender.com
+   - `ALEXA_API_TOKEN` = token secreto da skill de pedidos por voz (opcional; sem ele `/api/alexa` fica desligado)
 
 5. Após deploy, atualize as URLs no Amazon Developer Console
 
@@ -133,6 +135,13 @@ Faça nesta ordem, para não haver janela com aviso duplicado:
 3. Rode `npm run cf:deploy`. Na próxima execução, o cron dispara os avisos que venceram no meio-tempo, desde que a entrega ainda não tenha acontecido.
 
 **Rollback:** volte para `crons = []` e rode o deploy de novo (ou exclua o Worker). Depois reative o Render e o cronjob. O banco é o mesmo, e o Express reagenda os pendentes no boot.
+
+## Autenticação da API
+
+Todas as rotas `/api/*` e `/auth/*` exigem o token de sessão do login
+(`Authorization: Bearer <token>`), exceto `POST /api/login` e
+`GET /api/verificar-sessao`. As rotas `/api/alexa/*` usam outro token, o
+`ALEXA_API_TOKEN`, que não abre o resto da API.
 
 ## Uso no iOS
 
@@ -185,6 +194,9 @@ salgados-delivery/
 | POST | `/api/entregas` | Cria entrega + lembrete |
 | DELETE | `/api/entregas/:id` | Remove entrega |
 | POST | `/api/entregas/:id/concluir` | Marca como entregue |
+| GET | `/api/alexa/catalogo` | Sabores e clientes (token da Alexa) |
+| POST | `/api/alexa/previa` | Monta e valida um pedido falado, sem gravar (token da Alexa) |
+| POST | `/api/alexa/pedidos` | Grava o pedido confirmado (token da Alexa) |
 
 ## Limitações
 

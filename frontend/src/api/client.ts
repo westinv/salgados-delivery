@@ -9,6 +9,9 @@ import type {
 
 const TOKEN_KEY = "sessaoToken";
 
+// Disparado quando o servidor recusa a sessão (401); o AuthProvider volta para o login
+export const SESSAO_EXPIRADA_EVENT = "sessao-expirada";
+
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
@@ -26,25 +29,25 @@ class ApiError extends Error {
   }
 }
 
-async function request<T>(
-  path: string,
-  options: RequestInit = {},
-  auth = false,
-): Promise<T> {
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string>),
   };
-  if (auth) {
-    const token = getToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
-  }
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
 
   const res = await fetch(path, { ...options, headers });
   let body: unknown = null;
   try {
     body = await res.json();
   } catch {}
+
+  // Sessão recusada: limpa o token e avisa o app (no login, 401 é só senha errada)
+  if (res.status === 401 && path !== "/api/login") {
+    setToken(null);
+    window.dispatchEvent(new Event(SESSAO_EXPIRADA_EVENT));
+  }
 
   if (!res.ok) {
     const message =
@@ -63,27 +66,18 @@ export function login(senha: string) {
 }
 
 export function logout() {
-  return request<{ success: true }>(
-    "/api/logout",
-    { method: "POST" },
-    true,
-  );
+  return request<{ success: true }>("/api/logout", { method: "POST" });
 }
 
 export function verificarSessao() {
-  return request<{ autenticado: boolean }>(
-    "/api/verificar-sessao",
-    {},
-    true,
-  );
+  return request<{ autenticado: boolean }>("/api/verificar-sessao");
 }
 
 export function alterarSenha(senhaAtual: string, novaSenha: string) {
-  return request<{ success: true; message: string }>(
-    "/api/alterar-senha",
-    { method: "POST", body: JSON.stringify({ senhaAtual, novaSenha }) },
-    true,
-  );
+  return request<{ success: true; message: string }>("/api/alterar-senha", {
+    method: "POST",
+    body: JSON.stringify({ senhaAtual, novaSenha }),
+  });
 }
 
 export interface EntregaPayload {

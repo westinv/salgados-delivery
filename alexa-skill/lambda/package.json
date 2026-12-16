@@ -1,0 +1,10 @@
+{
+  "name": "simone-salgados-skill",
+  "version": "1.0.0",
+  "description": "Skill da Alexa para anotar pedidos de salgados por voz no app Simone Salgados",
+  "main": "index.js",
+  "dependencies": {
+    "ask-sdk-core": "^2.14.0",
+    "ask-sdk-model": "^1.86.0"
+  }
+}

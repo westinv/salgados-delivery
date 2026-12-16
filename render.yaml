@@ -10,6 +10,11 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      # Token secreto da skill da Alexa: o valor é cadastrado no painel do Render
+      - key: ALEXA_API_TOKEN
+        sync: false
+      - key: ALEXA_ANTECEDENCIA_MINUTOS
+        value: "30"
     disk:
       name: sqlite-data
       mountPath: /opt/render/project/src/data

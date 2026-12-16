@@ -27,6 +27,8 @@ const {
   inicializarLembretesMensais,
 } = require("./routes/lembretes-mensais");
 const estoqueRoutes = require("./routes/estoque");
+const { router: alexaRoutes } = require("./routes/alexa");
+const { requireSessao, requireAlexaToken } = require("./middleware/auth");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -51,6 +53,12 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 app.use(express.static(path.join(__dirname, "../frontend/dist")));
+
+// Skill da Alexa: token próprio (ALEXA_API_TOKEN), separado da sessão do app
+app.use("/api/alexa", requireAlexaToken, alexaRoutes);
+
+// Todo o resto de /api e /auth exige sessão (exceto login e verificar-sessao)
+app.use(["/api", "/auth"], requireSessao);
 
 // Rotas da API
 app.use("/auth", authRoutes);
@@ -135,8 +143,10 @@ app.post("/api/alterar-senha", async (req, res) => {
 
     const senhaCorreta = await usuarios.verificarSenha(senhaAtual);
 
+    // 400 (e não 401): a sessão é válida, só a senha digitada está errada.
+    // O frontend trata 401 como "sessão expirada" e volta para o login.
     if (!senhaCorreta) {
-      return res.status(401).json({ error: "Senha atual incorreta" });
+      return res.status(400).json({ error: "Senha atual incorreta" });
     }
 
     await usuarios.alterarSenha(novaSenha);
@@ -410,4 +420,9 @@ async function startServer() {
   }
 }
 
-startServer();
+// Só sobe o servidor quando executado diretamente (os testes importam o app)
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = app;

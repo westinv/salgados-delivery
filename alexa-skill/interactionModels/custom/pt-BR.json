@@ -1,0 +1,207 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "simone salgados",
+      "intents": [
+        { "name": "AMAZON.CancelIntent", "samples": [] },
+        { "name": "AMAZON.HelpIntent", "samples": [] },
+        { "name": "AMAZON.StopIntent", "samples": [] },
+        { "name": "AMAZON.NavigateHomeIntent", "samples": [] },
+        { "name": "AMAZON.FallbackIntent", "samples": [] },
+        {
+          "name": "NovoPedidoIntent",
+          "slots": [
+            {
+              "name": "quantidade",
+              "type": "AMAZON.NUMBER",
+              "samples": ["{quantidade}", "{quantidade} salgados", "são {quantidade}", "vão ser {quantidade}"]
+            },
+            {
+              "name": "tipo",
+              "type": "TIPO_SALGADO",
+              "samples": ["{tipo}", "de {tipo}", "salgados {tipo}", "vai ser {tipo}", "só {tipo}"]
+            },
+            {
+              "name": "cliente",
+              "type": "NOME_CLIENTE",
+              "samples": ["{cliente}", "pra {cliente}", "para {cliente}", "é pra {cliente}", "é para {cliente}", "o nome é {cliente}"]
+            },
+            {
+              "name": "data",
+              "type": "AMAZON.DATE",
+              "samples": ["{data}", "pra {data}", "para {data}", "é {data}", "é pra {data}"]
+            },
+            {
+              "name": "horario",
+              "type": "AMAZON.TIME",
+              "samples": ["{horario}", "às {horario}", "pras {horario}", "para as {horario}", "é às {horario}"]
+            }
+          ],
+          "samples": [
+            "anotar {quantidade} {tipo} pra {cliente} {data} às {horario}",
+            "anotar {quantidade} {tipo} para {cliente} {data} às {horario}",
+            "anota {quantidade} {tipo} pra {cliente} {data} às {horario}",
+            "anotar {quantidade} {tipo} pra {cliente} pra {data} às {horario}",
+            "anotar {quantidade} {tipo} {data} às {horario} pra {cliente}",
+            "anotar {quantidade} {tipo} pra {cliente} às {horario}",
+            "anota {quantidade} {tipo} pra {cliente} às {horario}",
+            "anotar {quantidade} {tipo} pra {cliente} {data}",
+            "anotar {quantidade} {tipo} pra {cliente}",
+            "anota {quantidade} {tipo} para {cliente}",
+            "anotar {quantidade} salgados {tipo} pra {cliente} {data} às {horario}",
+            "anotar {quantidade} salgados {tipo} pra {cliente}",
+            "anotar pedido de {quantidade} {tipo} pra {cliente} {data} às {horario}",
+            "anotar um pedido de {quantidade} {tipo} pra {cliente}",
+            "novo pedido de {quantidade} {tipo} pra {cliente} {data} às {horario}",
+            "novo pedido de {quantidade} {tipo} para {cliente}",
+            "marcar {quantidade} {tipo} pra {cliente} {data} às {horario}",
+            "agendar {quantidade} {tipo} pra {cliente} {data} às {horario}",
+            "encomenda de {quantidade} {tipo} pra {cliente} {data} às {horario}",
+            "{cliente} quer {quantidade} {tipo} {data} às {horario}",
+            "{cliente} pediu {quantidade} {tipo} {data} às {horario}",
+            "{cliente} encomendou {quantidade} {tipo} pra {data} às {horario}",
+            "anotar {quantidade} {tipo}",
+            "anota um pedido pra {cliente}",
+            "anotar um pedido pra {cliente}",
+            "fazer um pedido de {quantidade} {tipo} pra {cliente}",
+            "anotar um pedido",
+            "anotar pedido",
+            "novo pedido",
+            "fazer um pedido",
+            "quero anotar um pedido"
+          ]
+        }
+      ],
+      "types": [
+        {
+          "name": "TIPO_SALGADO",
+          "values": [
+            {
+              "id": "SORTIDOS",
+              "name": {
+                "value": "sortidos",
+                "synonyms": ["sortido", "sortidas", "misturados", "misturado", "variados", "variado", "de cada sabor", "um de cada"]
+              }
+            },
+            {
+              "id": "COXINHA",
+              "name": { "value": "coxinha", "synonyms": ["coxinhas"] }
+            },
+            {
+              "id": "KIBE",
+              "name": { "value": "kibe", "synonyms": ["kibes", "quibe", "quibes"] }
+            },
+            {
+              "id": "QUEIJO",
+              "name": { "value": "queijo", "synonyms": ["queijos", "bolinha de queijo", "bolinhas de queijo"] }
+            },
+            {
+              "id": "RISOLES",
+              "name": { "value": "risoles", "synonyms": ["risole", "rissole", "rissoles"] }
+            }
+          ]
+        },
+        {
+          "name": "NOME_CLIENTE",
+          "values": [
+            { "id": "CLIENTE_1", "name": { "value": "Simone" } },
+            { "id": "CLIENTE_2", "name": { "value": "Ana" } }
+          ]
+        }
+      ]
+    },
+    "dialog": {
+      "intents": [
+        {
+          "name": "NovoPedidoIntent",
+          "delegationStrategy": "SKILL_RESPONSE",
+          "confirmationRequired": false,
+          "prompts": {},
+          "slots": [
+            {
+              "name": "quantidade",
+              "type": "AMAZON.NUMBER",
+              "confirmationRequired": false,
+              "elicitationRequired": true,
+              "prompts": { "elicitation": "Elicit.Slot.quantidade" },
+              "validations": [
+                { "type": "isGreaterThan", "prompt": "Slot.Validation.quantidade.minimo", "value": "0" },
+                { "type": "isLessThan", "prompt": "Slot.Validation.quantidade.maximo", "value": "1001" }
+              ]
+            },
+            {
+              "name": "tipo",
+              "type": "TIPO_SALGADO",
+              "confirmationRequired": false,
+              "elicitationRequired": true,
+              "prompts": { "elicitation": "Elicit.Slot.tipo" }
+            },
+            {
+              "name": "cliente",
+              "type": "NOME_CLIENTE",
+              "confirmationRequired": false,
+              "elicitationRequired": true,
+              "prompts": { "elicitation": "Elicit.Slot.cliente" }
+            },
+            {
+              "name": "data",
+              "type": "AMAZON.DATE",
+              "confirmationRequired": false,
+              "elicitationRequired": false,
+              "prompts": {}
+            },
+            {
+              "name": "horario",
+              "type": "AMAZON.TIME",
+              "confirmationRequired": false,
+              "elicitationRequired": true,
+              "prompts": { "elicitation": "Elicit.Slot.horario" }
+            }
+          ]
+        }
+      ],
+      "delegationStrategy": "SKILL_RESPONSE"
+    },
+    "prompts": [
+      {
+        "id": "Elicit.Slot.quantidade",
+        "variations": [
+          { "type": "PlainText", "value": "Quantos salgados?" },
+          { "type": "PlainText", "value": "Quantos salgados vão ser?" }
+        ]
+      },
+      {
+        "id": "Elicit.Slot.tipo",
+        "variations": [
+          { "type": "PlainText", "value": "Quais salgados? Pode dizer sortidos, ou um sabor, como coxinha." }
+        ]
+      },
+      {
+        "id": "Elicit.Slot.cliente",
+        "variations": [
+          { "type": "PlainText", "value": "Pra quem é o pedido?" },
+          { "type": "PlainText", "value": "Qual o nome de quem pediu?" }
+        ]
+      },
+      {
+        "id": "Elicit.Slot.horario",
+        "variations": [
+          { "type": "PlainText", "value": "Pra que horas é a entrega?" },
+          { "type": "PlainText", "value": "Que horas vai ser a entrega?" }
+        ]
+      },
+      {
+        "id": "Slot.Validation.quantidade.minimo",
+        "variations": [
+          { "type": "PlainText", "value": "A quantidade precisa ser maior que zero. Quantos salgados?" }
+        ]
+      },
+      {
+        "id": "Slot.Validation.quantidade.maximo",
+        "variations": [
+          { "type": "PlainText", "value": "Consigo anotar até mil salgados por pedido. Quantos vão ser?" }
+        ]
+      }
+    ]
+  }
+}
