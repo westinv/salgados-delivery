@@ -27,8 +27,6 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Configuração da skill da Alexa (contém o token secreto)
-alexa-skill/lambda/config.js
 
 # Temporários
 tmp/

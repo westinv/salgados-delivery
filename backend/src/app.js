@@ -16,6 +16,7 @@ const lembretesRoutes = require("./routes/lembretes");
 const lembretesMensaisRoutes = require("./routes/lembretes-mensais");
 const estoqueRoutes = require("./routes/estoque");
 const alexaRoutes = require("./routes/alexa");
+const skillRoutes = require("./routes/skill");
 const { exigirSessao, exigirTokenAlexa } = require("./middleware/auth");
 
 const app = new Hono();
@@ -26,6 +27,10 @@ const app = new Hono();
 app.use("/api/alexa/*", exigirTokenAlexa);
 app.use("/api/*", exigirSessao);
 app.use("/auth/*", exigirSessao);
+
+// Skill da Alexa (endpoint HTTPS). Fora de /api: quem autentica é a assinatura
+// da Alexa, não a sessão do app.
+app.route("/alexa", skillRoutes);
 
 // Rotas da API
 app.route("/api/alexa", alexaRoutes);

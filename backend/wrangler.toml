@@ -17,6 +17,11 @@ compatibility_flags = ["nodejs_compat"]
 NODE_ENV = "production"
 # Minutos de antecedência do aviso nos pedidos feitos pela Alexa (padrão 30)
 # ALEXA_ANTECEDENCIA_MINUTOS = "30"
+# ID da skill "Simone Salgados" (console da Alexa → Copy Skill ID). Sem ele, POST
+# /alexa responde 503. Não é segredo: a segurança vem da assinatura da Alexa.
+# ALEXA_SKILL_ID = "amzn1.ask.skill.xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+# "false" desliga as dynamic entities (lista de clientes enviada à Alexa a cada conversa)
+# ALEXA_DYNAMIC_ENTITIES = "true"
 
 # O require("@libsql/client") do database.js resolveria para o build Node
 # (com binários nativos). No Worker, usa o cliente HTTP.
@@ -29,7 +34,7 @@ NODE_ENV = "production"
 directory = "../frontend/dist"
 not_found_handling = "single-page-application"
 # /__scheduled só existe no `wrangler dev --test-scheduled` (dispara o cron na mão).
-run_worker_first = ["/api/*", "/auth/*", "/health", "/privacy", "/__scheduled"]
+run_worker_first = ["/api/*", "/auth/*", "/alexa", "/health", "/privacy", "/__scheduled"]
 
 # A cada minuto: avisos da Alexa e auto-conclusão.
 # De hora em hora: gera os lembretes a partir dos lembretes mensais.

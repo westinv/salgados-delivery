@@ -116,14 +116,14 @@ TURSO_DATABASE_URL=<url> TURSO_AUTH_TOKEN=<token> npm run migrate
 npx wrangler login
 npx wrangler secret put TURSO_DATABASE_URL
 npx wrangler secret put TURSO_AUTH_TOKEN
-npx wrangler secret put ALEXA_API_TOKEN   # pedidos por voz (alexa-skill/README.md); sem ele /api/alexa responde 503
+npx wrangler secret put ALEXA_API_TOKEN   # API /api/alexa (testes e integrações); sem ele responde 503
 
 # 3. Deploy (builda o frontend e publica em https://salgados-delivery.<conta>.workers.dev)
 npm run cf:deploy
 npm run cf:logs   # logs em tempo real, inclusive das execuções do cron
 ```
 
-Desenvolvimento local: crie `backend/.dev.vars` com `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` (e `ALEXA_API_TOKEN`, se for testar a skill) e rode `npm run cf:dev`. Para disparar o cron na mão, use `curl "http://localhost:8787/__scheduled?cron=*+*+*+*+*"`.
+Desenvolvimento local: crie `backend/.dev.vars` com `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` (e `ALEXA_API_TOKEN`, se for testar `/api/alexa`) e rode `npm run cf:dev`. Para disparar o cron na mão, use `curl "http://localhost:8787/__scheduled?cron=*+*+*+*+*"`.
 
 ### Voltar para o Render (rollback)
 
@@ -168,7 +168,9 @@ salgados-delivery/
 │   │   ├── worker.js       # Entrada: fetch + scheduled (cron)
 │   │   ├── app.js          # Rotas da API
 │   │   ├── middleware/auth.js # Login e token da Alexa no Hono
-│   │   ├── routes/alexa.js # /api/alexa (pedidos por voz)
+│   │   ├── routes/alexa.js # /api/alexa (pedidos por voz, com token)
+│   │   ├── routes/skill.js # POST /alexa: endpoint HTTPS da skill da Alexa
+│   │   ├── skill/          # Handlers da skill e verificação da assinatura da Alexa
 │   │   ├── scheduler.js    # Avisos da Alexa e auto-conclusão (cron)
 │   │   └── consultas.js    # Queries em lote (limite de subrequests)
 │   ├── scripts/migrate.js  # Cria tabelas/índices no Turso
@@ -183,7 +185,7 @@ salgados-delivery/
 │   │   └── context/          # Auth/Data contexts (React Context)
 │   ├── public/manifest.json  # PWA config
 │   └── public/sw.js          # Service Worker
-├── alexa-skill/             # Skill "Simone Salgados" (pedidos por voz)
+├── alexa-skill/             # Skill "Simone Salgados": modelo de interação e passo a passo
 └── render.yaml              # Config deploy no Render (antigo)
 ```
 
@@ -198,6 +200,7 @@ salgados-delivery/
 | POST | `/api/entregas` | Cria entrega + lembrete |
 | DELETE | `/api/entregas/:id` | Remove entrega |
 | POST | `/api/entregas/:id/concluir` | Marca como entregue |
+| POST | `/alexa` | Endpoint da skill da Alexa (assinatura da Amazon + `ALEXA_SKILL_ID`) |
 | GET | `/api/alexa/catalogo` | Sabores e clientes (token da Alexa) |
 | POST | `/api/alexa/previa` | Monta e valida um pedido falado, sem gravar (token da Alexa) |
 | POST | `/api/alexa/pedidos` | Grava o pedido confirmado (token da Alexa) |
