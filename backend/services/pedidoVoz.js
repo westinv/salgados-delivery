@@ -323,6 +323,7 @@ module.exports = {
   normalizarData,
   normalizarHorario,
   horarioNoFuturo,
+  descreverHorario,
   descreverQuando,
   montarDescricao,
   falaResumo,

@@ -116,6 +116,13 @@ async function montarPrevia(corpo, agora = new Date()) {
     return comCatalogo(erro("data", "Essa data já passou. Pra que dia é a entrega?"));
   }
   if (!voz.horarioNoFuturo(data, horario, agora)) {
+    // Sem data falada a skill assume hoje: se a hora de hoje já passou, o que falta é o dia
+    // (ex.: "amanhã" que a Alexa não pegou), e perguntar a hora deixaria o pedido preso em hoje.
+    const dataFalada = String(corpo.data ?? "").trim() !== "";
+    if (!dataFalada) {
+      return comCatalogo(erro("data",
+        `Hoje ${voz.descreverHorario(horario)} já passou. Pra que dia é a entrega?`));
+    }
     return comCatalogo(erro("horario",
       "Esse horário já passou ou está muito em cima. Pra que horas é a entrega?"));
   }

@@ -76,8 +76,8 @@ Para conferir: `curl -X POST https://salgados-delivery.simone-salgados.workers.d
 1. Aba **Build** → **Endpoint**.
 2. Marque **HTTPS**.
 3. Em **Default Region**, cole: `https://salgados-delivery.simone-salgados.workers.dev/alexa`
-4. No seletor de certificado logo abaixo, escolha **My development endpoint has a certificate from a trusted certificate authority**.
-5. **Save Endpoints**.
+4. No seletor de certificado logo abaixo, escolha **My development endpoint is a sub-domain of a domain that has a wildcard certificate from a certificate authority**. O certificado do `workers.dev` é curinga (`*.simone-salgados.workers.dev`); com a opção "trusted certificate authority" a Amazon recusa a conexão e a chamada nem chega ao app.
+5. **Save**.
 
 ### 5. Testar no console
 
@@ -125,6 +125,7 @@ São quatro proteções em camadas:
 
 | A Alexa diz / acontece | Causa e solução |
 |---|---|
+| "Não foi possível acessar a Skill solicitada" e nenhuma linha nos logs | Opção de certificado errada no passo 4: tem que ser a de **wildcard certificate**. No Device Log da aba Test aparece `SkillDebugger.CaptureError` com `SKILL_ENDPOINT_ERROR`. |
 | "There was a problem with the requested skill's response" logo ao abrir | Veja os logs (`npm run cf:logs`). Sem nenhuma linha: confira o endereço do passo 4. `Requisição recusada em /alexa: applicationId não é desta skill`: o `ALEXA_SKILL_ID` do passo 2 está errado. Resposta 503: falta o `ALEXA_SKILL_ID`. |
 | O mesmo erro só quando a skill abre ou pergunta algo de novo | Desligue a lista dinâmica: `ALEXA_DYNAMIC_ENTITIES = "false"` em `[vars]` no `wrangler.toml` e `npm run cf:deploy`. A skill funciona igual, só sem a lista. |
 | "Desculpe, deu um problema" | Erro dentro do app. Os logs mostram `Erro na skill:` com o detalhe. |

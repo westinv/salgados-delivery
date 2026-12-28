@@ -125,8 +125,16 @@ describe.each(servidores())('API da Alexa [%s]', (_nome, criarCliente) => {
     expect((await previa({ ...base, data: '2020-01-01' })).body.campo).toBe('data');
   });
 
-  test('prévia sem data usa hoje e recusa horário que já passou', async () => {
+  test('prévia sem data usa hoje e, se a hora de hoje já passou, pergunta o dia', async () => {
     const res = await previa({ quantidade: 20, tipo: 'coxinha', cliente: 'Ana', horario: '00:00' });
+    expect(res.statusCode).toBe(422);
+    expect(res.body.campo).toBe('data');
+    expect(res.body.fala).toBe('Hoje à meia-noite já passou. Pra que dia é a entrega?');
+  });
+
+  test('prévia com hoje dito e horário que já passou pergunta a hora', async () => {
+    const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    const res = await previa({ quantidade: 20, tipo: 'coxinha', cliente: 'Ana', data: hoje, horario: '00:00' });
     expect(res.statusCode).toBe(422);
     expect(res.body.campo).toBe('horario');
   });
