@@ -19,7 +19,7 @@ NODE_ENV = "production"
 # ALEXA_ANTECEDENCIA_MINUTOS = "30"
 # ID da skill "Simone Salgados" (console da Alexa → Copy Skill ID). Sem ele, POST
 # /alexa responde 503. Não é segredo: a segurança vem da assinatura da Alexa.
-# ALEXA_SKILL_ID = "amzn1.ask.skill.xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+ALEXA_SKILL_ID = "amzn1.ask.skill.2103671e-afa6-46b2-bb53-6c3d4cddd095"
 # "false" desliga as dynamic entities (lista de clientes enviada à Alexa a cada conversa)
 # ALEXA_DYNAMIC_ENTITIES = "true"
 
