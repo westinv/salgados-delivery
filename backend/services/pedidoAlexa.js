@@ -71,6 +71,14 @@ async function montarPrevia(corpo, agora = new Date()) {
     uniforme = divisao.uniforme;
   } else {
     const sabor = voz.resolverSabor(tipo, estoqueItens);
+    const parecidos = sabor ? [] : voz.saboresQueContem(tipo, estoqueItens);
+    if (parecidos.length > 1) {
+      const nomes = parecidos.map((i) => i.nome.toLowerCase());
+      const lista = `${nomes.slice(0, -1).join(", ")}, ou ${nomes[nomes.length - 1]}`;
+      return comCatalogo(erro("tipo",
+        `Qual ${nomes.length === 2 ? "dos dois" : "deles"}: ${lista}?`,
+        { sugestoes: parecidos.map((i) => i.nome) }));
+    }
     if (!sabor) {
       const opcoes = voz.juntarComE(estoqueItens.map((i) => i.nome.toLowerCase()));
       return comCatalogo(erro("tipo",

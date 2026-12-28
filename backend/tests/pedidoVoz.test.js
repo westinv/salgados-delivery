@@ -70,6 +70,29 @@ describe('ehSortidos / resolverSabor', () => {
   test('devolve null para sabor que não existe', () => {
     expect(voz.resolverSabor('pastel', ESTOQUE)).toBeNull();
   });
+
+  // Nomes do estoque de produção em dez/2026
+  const ESTOQUE_REAL = [
+    item(1, 'Coxinha', 500),
+    item(2, 'Kibe', 500),
+    item(3, 'Presunto e Queijo', 500),
+    item(4, 'Rissoles de Queijo', 500),
+  ];
+
+  test('acha o sabor por parte do nome quando só um item combina', () => {
+    expect(voz.resolverSabor('risoles', ESTOQUE_REAL).nome).toBe('Rissoles de Queijo');
+    expect(voz.resolverSabor('rissole', ESTOQUE_REAL).nome).toBe('Rissoles de Queijo');
+    expect(voz.resolverSabor('presunto', ESTOQUE_REAL).nome).toBe('Presunto e Queijo');
+    expect(voz.resolverSabor('queijo e presunto', ESTOQUE_REAL).nome).toBe('Presunto e Queijo');
+    expect(voz.resolverSabor('rissoles de queijo', ESTOQUE_REAL).nome).toBe('Rissoles de Queijo');
+  });
+
+  test('parte do nome que serve para dois sabores não escolhe sozinho', () => {
+    expect(voz.resolverSabor('queijo', ESTOQUE_REAL)).toBeNull();
+    expect(voz.saboresQueContem('queijo', ESTOQUE_REAL).map((i) => i.nome))
+      .toEqual(['Presunto e Queijo', 'Rissoles de Queijo']);
+    expect(voz.saboresQueContem('de', ESTOQUE_REAL)).toEqual([]);
+  });
 });
 
 describe('resolverCliente', () => {

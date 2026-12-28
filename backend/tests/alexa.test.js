@@ -97,6 +97,22 @@ describe.each(servidores())('API da Alexa [%s]', (_nome, criarCliente) => {
     );
   });
 
+  test('prévia com os nomes reais do estoque: parte do nome e sabor ambíguo', async () => {
+    await db.execute("UPDATE estoque SET nome = 'Presunto e Queijo' WHERE nome = 'Queijo'");
+    await db.execute("UPDATE estoque SET nome = 'Rissoles de Queijo' WHERE nome = 'Risoles'");
+    const base = { quantidade: 40, cliente: 'Ana', data: '2050-01-01', horario: '16:00' };
+
+    const risoles = await previa({ ...base, tipo: 'risoles' });
+    expect(risoles.statusCode).toBe(200);
+    expect(risoles.body.pedido.descricao).toBe('40x Rissoles de Queijo - Ana');
+
+    const queijo = await previa({ ...base, tipo: 'queijo' });
+    expect(queijo.statusCode).toBe(422);
+    expect(queijo.body.campo).toBe('tipo');
+    expect(queijo.body.fala).toBe('Qual dos dois: presunto e queijo, ou rissoles de queijo?');
+    expect(queijo.body.sugestoes).toEqual(['Presunto e Queijo', 'Rissoles de Queijo']);
+  });
+
   test('prévia aponta o campo certo para corrigir', async () => {
     const base = { quantidade: 20, tipo: 'coxinha', cliente: 'Ana', data: '2050-01-01', horario: '16:00' };
 

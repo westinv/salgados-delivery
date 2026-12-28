@@ -92,12 +92,12 @@
               "name": { "value": "kibe", "synonyms": ["kibes", "quibe", "quibes"] }
             },
             {
-              "id": "QUEIJO",
-              "name": { "value": "queijo", "synonyms": ["queijos", "bolinha de queijo", "bolinhas de queijo"] }
+              "id": "PRESUNTO_E_QUEIJO",
+              "name": { "value": "presunto e queijo", "synonyms": ["queijo e presunto", "presunto", "misto", "mistos", "bolinha de presunto e queijo", "bolinhas de presunto e queijo"] }
             },
             {
-              "id": "RISOLES",
-              "name": { "value": "risoles", "synonyms": ["risole", "rissole", "rissoles"] }
+              "id": "RISSOLES_DE_QUEIJO",
+              "name": { "value": "rissoles de queijo", "synonyms": ["rissoles", "rissole", "risoles", "risole", "risoles de queijo", "rissole de queijo", "risole de queijo"] }
             }
           ]
         },

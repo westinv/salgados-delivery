@@ -3,7 +3,7 @@
 Você fala com a Alexa e o pedido aparece no app, já descontando do estoque:
 
 > **"Alexa, pede pra Simone Salgados anotar cem sortidos pra Ana hoje às quatro da tarde"**
-> Alexa: *"Confirmando: 100 sortidos, 25 de cada: coxinha, kibe, queijo e risoles, pra Ana, hoje às 16 horas. Posso anotar?"*
+> Alexa: *"Confirmando: 100 sortidos, 25 de cada: coxinha, kibe, presunto e queijo e rissoles de queijo, pra Ana, hoje às 16 horas. Posso anotar?"*
 > **"Sim"**
 > Alexa: *"Anotado! 100 salgados pra Ana, hoje às 16 horas."*
 
@@ -71,7 +71,7 @@ Troque `SEU_TOKEN` pelo token do passo 1:
 curl -H "Authorization: Bearer SEU_TOKEN" https://salgados-delivery.simone-salgados.workers.dev/api/alexa/catalogo
 ```
 
-Deve aparecer algo como `{"sabores":["Coxinha","Kibe","Queijo","Risoles"],"clientes":[...]}`.
+Deve aparecer algo como `{"sabores":["Coxinha","Kibe","Presunto e Queijo","Rissoles de Queijo"],"clientes":[...]}`.
 
 ### 4. Criar a skill no Alexa Developer Console
 
@@ -144,7 +144,7 @@ São quatro proteções em camadas:
      | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.stringify(JSON.parse(s).clientes.map((n,i)=>({id:'CLIENTE_'+(i+1),name:{value:n}})),null,2)))"
    ```
 
-   Cole o resultado no lugar de `values` do tipo `NOME_CLIENTE` no JSON Editor, depois **Save** e **Build skill**. Do mesmo jeito, ajuste os sabores e sinônimos em `TIPO_SALGADO` se o estoque mudar.
+   Cole o resultado no lugar de `values` do tipo `NOME_CLIENTE` no JSON Editor, depois **Save** e **Build skill**. Do mesmo jeito, ajuste os sabores e sinônimos em `TIPO_SALGADO` se o estoque mudar. Falar só parte do nome também funciona ("risoles" acha "Rissoles de Queijo"); se a parte servir para dois sabores, como "queijo", a Alexa pergunta qual.
 2. **Lista dinâmica**: a cada conversa a skill envia à Alexa os clientes e sabores atuais do app (dynamic entities, até 100 nomes).
 3. **Correção no app**: o servidor compara o que foi ouvido com os nomes já usados (ignorando acentos e pequenos erros). Se houver dois parecidos, a Alexa pergunta: *"Você quis dizer Simone Souza ou Simone Lima?"*. Se for um nome novo, ela avisa *"primeiro pedido com esse nome"*.
 4. **Confirmação**: a Alexa sempre lê o nome final antes de gravar. Se estiver errado, diga **"não"** e fale o pedido de novo com o **nome completo**.

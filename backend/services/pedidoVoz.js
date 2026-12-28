@@ -100,6 +100,25 @@ function chaveSabor(texto) {
     .join(" ");
 }
 
+const PALAVRAS_LIGACAO = new Set(["de", "do", "da", "e", "com"]);
+
+function palavrasSabor(texto) {
+  return chaveSabor(texto)
+    .split(" ")
+    .filter((p) => p && !PALAVRAS_LIGACAO.has(p));
+}
+
+// Itens do estoque cujo nome tem todas as palavras faladas. Com o estoque
+// "Presunto e Queijo" e "Rissoles de Queijo": "risoles" acha um, "queijo" acha os dois.
+function saboresQueContem(tipo, estoqueItens) {
+  const faladas = palavrasSabor(tipo);
+  if (faladas.length === 0) return [];
+  return estoqueItens.filter((item) => {
+    const doItem = new Set(palavrasSabor(item.nome));
+    return faladas.every((p) => doItem.has(p));
+  });
+}
+
 // Acha o item do estoque correspondente ao sabor falado (ou null)
 function resolverSabor(tipo, estoqueItens) {
   const alvo = chaveSabor(tipo);
@@ -107,6 +126,11 @@ function resolverSabor(tipo, estoqueItens) {
 
   const exato = estoqueItens.find((item) => chaveSabor(item.nome) === alvo);
   if (exato) return exato;
+
+  // Parte do nome ("risoles" → "Rissoles de Queijo"), só se não houver dúvida
+  const contem = saboresQueContem(tipo, estoqueItens);
+  if (contem.length === 1) return contem[0];
+  if (contem.length > 1) return null;
 
   const candidatos = estoqueItens
     .map((item) => ({ item, score: similaridade(alvo, chaveSabor(item.nome)) }))
@@ -266,7 +290,7 @@ function montarDescricao(itens, cliente) {
   return `${itensTexto} - ${cliente}`;
 }
 
-// "100 sortidos, 25 de cada: coxinha, kibe, queijo e risoles, pra Simone, hoje às 16 horas"
+// "100 sortidos, 25 de cada: coxinha, kibe, presunto e queijo e rissoles de queijo, pra Simone, hoje às 16 horas"
 function falaResumo({ total, sortidos, uniforme, itens, cliente, clienteNovo, data, horario, hoje }) {
   const nomes = (lista) => lista.map((i) => i.nome.toLowerCase());
   let oQue;
@@ -291,6 +315,7 @@ module.exports = {
   deduplicarNomes,
   ehSortidos,
   resolverSabor,
+  saboresQueContem,
   dividirSortidos,
   resolverCliente,
   hojeBRT,
